@@ -87,17 +87,29 @@ def main():
     if (wb, hb) != (wa, ha):
         print("size mismatch %sx%s vs %sx%s" % (wb, hb, wa, ha))
         return 1
+    max_nonzero_fraction = float(sys.argv[4]) if len(sys.argv) > 4 else 0.0005
+    max_delta_limit = int(sys.argv[5]) if len(sys.argv) > 5 else 16
     total = wb * hb
     diff = 0
+    nonzero = 0
+    max_delta = 0
     for y in range(hb):
         row_a, row_b = a[y], b[y]
         for x in range(wb):
             pa, pb = row_a[x], row_b[x]
-            if abs(pa[0] - pb[0]) > 8 or abs(pa[1] - pb[1]) > 8 or abs(pa[2] - pb[2]) > 8:
+            delta = max(abs(pa[0] - pb[0]), abs(pa[1] - pb[1]), abs(pa[2] - pb[2]))
+            if delta > 8:
                 diff += 1
+            if delta > 0:
+                nonzero += 1
+            if delta > max_delta:
+                max_delta = delta
     fraction = diff / total if total else 0.0
-    print("diff_pixels=%d total=%d fraction=%.6f max=%.6f" % (diff, total, fraction, max_fraction))
-    return 0 if fraction <= max_fraction else 1
+    nonzero_fraction = nonzero / total if total else 0.0
+    print("diff_pixels=%d total=%d fraction=%.6f max=%.6f nonzero=%d nonzero_fraction=%.6f max_nonzero=%.6f max_delta=%d max_delta_limit=%d" % (diff, total, fraction, max_fraction, nonzero, nonzero_fraction, max_nonzero_fraction, max_delta, max_delta_limit))
+    if fraction > max_fraction or nonzero_fraction > max_nonzero_fraction or max_delta > max_delta_limit:
+        return 1
+    return 0
 
 
 if __name__ == "__main__":
