@@ -61,7 +61,7 @@ function E2EDriver:runScenario()
     end
     local ok, err = pcall(function()
         local config = dofile(self.path .. "/e2e_config.lua")
-        if config.scenario == "picker_add" or config.scenario == "chooser_server" or config.scenario == "form_keyboard" or config.scenario == "pagination_footer" or config.scenario == "filter_pagination" or config.scenario == "picker_wait" or config.scenario == "summary_ok" or config.scenario == "account_sync" or config.scenario == "opml_import" or config.scenario == "invalid_url" or config.scenario == "password_dialog" or config.scenario == "server_reach" or config.scenario == "test_conn" or config.scenario == "auth_fallback" or config.scenario == "picker_pages" or config.scenario == "picker_multi" or config.scenario == "sync_failures" or config.scenario == "home_relocate1" or config.scenario == "order_by" or config.scenario == "diag_back" then
+        if config.scenario == "picker_add" or config.scenario == "chooser_server" or config.scenario == "form_keyboard" or config.scenario == "pagination_footer" or config.scenario == "filter_pagination" or config.scenario == "picker_wait" or config.scenario == "summary_ok" or config.scenario == "account_sync" or config.scenario == "opml_import" or config.scenario == "invalid_url" or config.scenario == "password_dialog" or config.scenario == "server_reach" or config.scenario == "test_conn" or config.scenario == "auth_fallback" or config.scenario == "picker_pages" or config.scenario == "picker_multi" or config.scenario == "sync_failures" or config.scenario == "home_relocate1" or config.scenario == "order_by" or config.scenario == "diag_back" or config.scenario == "storage_modal" then
             local okf, errf = pcall(function()
                 if config.scenario == "picker_add" then
                     self:runPickerAddScenario(config, lines, finish)
@@ -77,6 +77,8 @@ function E2EDriver:runScenario()
                     self:runOrderByScenario(config, lines, finish)
                 elseif config.scenario == "diag_back" then
                     self:runDiagBackScenario(config, lines, finish)
+                elseif config.scenario == "storage_modal" then
+                    self:runStorageModalScenario(config, lines, finish)
                 elseif config.scenario == "picker_wait" then
                     self:runPickerWaitScenario(config, lines)
                 elseif config.scenario == "summary_ok" then
@@ -948,6 +950,157 @@ function E2EDriver:runDiagBackScenario(config, lines, finish)
         table.insert(lines, "stack_after_back2=" .. stack_flags())
         table.insert(lines, "option_after_back2=" .. tostring(inst._option_screen ~= nil))
         table.insert(lines, "filters_after_back2=" .. tostring(inst.filters_widget ~= nil))
+    end)
+    run_next()
+end
+
+function E2EDriver:runStorageModalScenario(config, lines, finish)
+    local UIManager = require("ui/uimanager")
+    local Geom = require("ui/geometry")
+    local Event = require("ui/event")
+    local Screen = require("device").screen
+    local main_chunk = assert(loadfile(self.path .. "/../alfafeed.koplugin/main.lua"))
+    local AlfaFeed = main_chunk()
+    local inst = setmetatable({}, { __index = AlfaFeed })
+    inst.path = self.path .. "/../alfafeed.koplugin"
+    inst.ui = self.ui
+    inst.news_dir = config.news_dir
+    inst.view_mode = "list"
+    inst.active_filter = nil
+    inst.category_map = { by_source = {}, categories = {} }
+    inst.nav_stack = {}
+    inst.screen_widget = nil
+    inst.eoa_dialog = nil
+    inst.settings = {
+        data = {},
+        readSetting = function(self, key) return self.data[key] end,
+        saveSetting = function(self, key, value) self.data[key] = value end,
+        flush = function() end,
+    }
+    inst.listSources = function()
+        return { { name = "src" } }
+    end
+    os.execute("mkdir -p " .. config.news_dir .. "/src")
+    local epub = assert(io.open(config.news_dir .. "/src/big.epub", "w"))
+    epub:write("epub")
+    epub:close()
+    local sync_stub = {
+        source_deletion_manifest = function()
+            return {
+                epubs = 1, epub_bytes = 512, sidecars = 0, sidecar_bytes = 0,
+                other_files = 0, other_bytes = 0, cache_entries = 1, queued = 0,
+            }
+        end,
+        _format_bytes = function() return "512 B" end,
+        clean_source = function()
+            return { epubs = 1, total_bytes = 512, sidecars = 0, cache_entries = 1 }
+        end,
+    }
+    local function find_node(root, pred)
+        local seen = {}
+        local function walk(node)
+            if type(node) ~= "table" or seen[node] then
+                return nil
+            end
+            seen[node] = true
+            if pred(node) then
+                return node
+            end
+            for key, child in pairs(node) do
+                if key ~= "show_parent" and key ~= "ui" and type(child) == "table" then
+                    local found = walk(child)
+                    if found then
+                        return found
+                    end
+                end
+            end
+            return nil
+        end
+        return walk(root)
+    end
+    local function tap_node(node)
+        local cx = node.dimen.x + math.floor(node.dimen.w / 2)
+        local cy = node.dimen.y + math.floor(node.dimen.h / 2)
+        UIManager:sendEvent(Event:new("Gesture", { ges = "tap", pos = Geom:new{ x = cx, y = cy } }))
+    end
+    local function shot(suffix)
+        local path = os.getenv("ALFAFEED_SCREENSHOT")
+        if path then
+            Screen:shot(path .. suffix)
+        end
+    end
+    local dialog
+    inst:showAllArticles()
+    inst:confirmCleanSource(sync_stub, "src")
+    local steps = {}
+    local function run_next()
+        local fn = table.remove(steps, 1)
+        if not fn then
+            finish(true)
+            return
+        end
+        UIManager:scheduleIn(1, function()
+            local ok, err = pcall(fn)
+            if not ok then
+                finish(false, err)
+                return
+            end
+            run_next()
+        end)
+    end
+    table.insert(steps, function()
+        for _, entry in ipairs(UIManager._window_stack or {}) do
+            local widget = entry.widget or entry
+            if widget and widget ~= inst.screen_widget and find_node(widget, function(node)
+                return node.text == "Clean data from src?"
+            end) then
+                dialog = widget
+                break
+            end
+        end
+        table.insert(lines, "dialog_shown=" .. tostring(dialog ~= nil))
+        local title_node = dialog and find_node(dialog, function(node)
+            return node.text == "Clean data from src?"
+        end)
+        table.insert(lines, "title_found=" .. tostring(title_node ~= nil))
+        shot("-before")
+        local cancel
+        local function find_button(root, text)
+            return find_node(root, function(node)
+                return type(node.callback) == "function" and find_node(node, function(child)
+                    return child.text == text
+                end) ~= nil
+            end)
+        end
+        if dialog then
+            cancel = find_button(dialog, "Cancel")
+        end
+        table.insert(lines, "cancel_found=" .. tostring(cancel ~= nil))
+        if not cancel then
+            error("cancel button not found")
+        end
+        cancel.callback()
+    end)
+    table.insert(steps, function()
+        shot("-after")
+        local backdrops = 0
+        local present = false
+        local base_present = false
+        for _, entry in ipairs(UIManager._window_stack or {}) do
+            local widget = entry.widget or entry
+            if widget == dialog then
+                present = true
+            end
+            if widget == inst.screen_widget then
+                base_present = true
+            end
+            if widget and widget._modal_dialog == dialog then
+                backdrops = backdrops + 1
+            end
+        end
+        table.insert(lines, "backdrops_left=" .. backdrops)
+        table.insert(lines, "dialog_closed=" .. tostring(not present))
+        table.insert(lines, "base_present=" .. tostring(base_present))
     end)
     run_next()
 end

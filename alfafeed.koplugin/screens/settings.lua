@@ -28,9 +28,9 @@ local settings_row_mod = dofile(plugin_dir .. "/../ui/settings_row.lua")
 local covers = dofile(plugin_dir .. "/../ui/covers.lua")
 local show_modal = modals.show_modal
 local close_modal = modals.close_modal
-local close_modal_backdrop = modals.close_modal_backdrop
 local show_feedback_modal = modals.show_feedback_modal
 local bold_modal_title = modals.bold_modal_title
+local bold_input_title = modals.bold_input_title
 local buildNavBar = nav.buildNavBar
 local SettingsRow = settings_row_mod.SettingsRow
 local makeImage = covers.makeImage
@@ -239,7 +239,7 @@ function AlfaFeed:showServerAccount(fresh)
                 text = _("Cancel"),
                 id = "close",
                 callback = function()
-                    UIManager:close(dialog)
+                    close_modal(dialog)
                 end,
             },
         }
@@ -254,7 +254,7 @@ function AlfaFeed:showServerAccount(fresh)
                     self.settings:saveSetting("server_username", self.server_account.username or "")
                     self.settings:saveSetting("server_password", self.server_account.password or "")
                     self.settings:flush()
-                    UIManager:close(dialog)
+                    close_modal(dialog)
                     UIManager:nextTick(function() self:showServerAccount() end)
                 end
                 if field == "url" then
@@ -298,6 +298,7 @@ function AlfaFeed:showServerAccount(fresh)
             text_type = input_type == "password" and "password" or nil,
             buttons = { buttons },
         }
+        bold_input_title(dialog)
         show_modal(dialog)
         dialog:onShowKeyboard()
     end
@@ -549,8 +550,7 @@ function AlfaFeed:confirmCleanSource(sync_plugin, source_name)
                     close_modal(dialog)
                 end },
                 { text = _("Delete"), icon = "trash", callback = function()
-                    UIManager:close(dialog)
-                    close_modal_backdrop(dialog)
+                    close_modal(dialog)
                     local deleted = sync_plugin:clean_source(source_name, self.news_dir)
                     UIManager:show(InfoMessage:new{
                         text = T(_("%1 EPUB files deleted (%2)."),
@@ -585,8 +585,7 @@ function AlfaFeed:confirmCleanCache(sync_plugin)
                     close_modal(dialog)
                 end },
                 { text = _("Clean cache"), icon = "refresh", callback = function()
-                    UIManager:close(dialog)
-                    close_modal_backdrop(dialog)
+                    close_modal(dialog)
                     local counts = sync_plugin:clean_cache(self.news_dir)
                     UIManager:show(InfoMessage:new{
                         text = T(_("%1 cached articles, %2 queued and %3 files deleted."),

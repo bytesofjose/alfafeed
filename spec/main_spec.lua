@@ -1146,6 +1146,28 @@ describe("alfafeed", function()
         reset_root()
     end)
 
+    it("modal sites close only via close_modal (#162)", function()
+        local lfs = require("libs/libkoreader-lfs")
+        local files = { "alfafeed.koplugin/main.lua" }
+        for entry in lfs.dir("alfafeed.koplugin/screens") do
+            if entry:match("%.lua$") and entry ~= "modals.lua" then
+                table.insert(files, "alfafeed.koplugin/screens/" .. entry)
+            end
+        end
+        for entry in lfs.dir("alfafeed.koplugin/core") do
+            if entry:match("%.lua$") then
+                table.insert(files, "alfafeed.koplugin/core/" .. entry)
+            end
+        end
+        for _, path in ipairs(files) do
+            local fh = assert(io.open(path, "r"))
+            local content = fh:read("*a")
+            fh:close()
+            assert.is_nil(content:find("close_modal_backdrop(", 1, true),
+                "site still closes backdrop directly: " .. path)
+        end
+    end)
+
     it("fetch cap helper falls back to global default", function()
         local plugin = AlfaFeedSync:new({})
         local many = {}

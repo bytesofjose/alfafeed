@@ -28,6 +28,7 @@ local covers = dofile(plugin_dir .. "/../ui/covers.lua")
 local makeImage = covers.makeImage
 local modals = dofile(plugin_dir .. "/../screens/modals.lua")
 local show_modal = modals.show_modal
+local close_modal = modals.close_modal
 
 function AlfaFeed:syncNow()
     local NetworkMgr = require("ui/network/manager")
@@ -71,7 +72,7 @@ function AlfaFeed:syncNow()
                 radius = Size.radius.button,
                 padding_h = Size.padding.large,
                 padding_v = Size.padding.large,
-                callback = function() UIManager:close(dialog) end,
+                callback = function() close_modal(dialog) end,
             })
             local frame = FrameContainer:new{
                 padding = Size.padding.default,
@@ -228,7 +229,7 @@ function AlfaFeed:syncNow()
             local ok, result = pcall(function()
                 return plugin:sync(self.news_dir, progress)
             end)
-            UIManager:close(centered)
+            close_modal(centered)
             if ok then
                 self:refresh()
                 local sync_lines = {

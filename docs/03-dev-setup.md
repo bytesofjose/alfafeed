@@ -17,6 +17,15 @@ Run `luacheck alfafeed.koplugin/sync.lua alfafeed.koplugin/_meta.lua` and `buste
 - Regression guard: a check recreates the PR #66 failure shape (navigation side effect inside `onCloseWidget`) and asserts the landing check detects it, so close-behaviour regressions fail in the harness instead of on device.
 - Known gap documented by a harness check: `NewsScreen` and `SettingsScreen` bind the Close key but define no `onClose` handler, so device Back is currently unhandled on those screens.
 
+## Modals
+
+All AlfaFeed modals go through `screens/modals.lua`:
+
+- Show with `show_modal(dialog)`, which puts a custom full-screen hatched backdrop under the dialog.
+- Close only with `close_modal(dialog)`. It closes the dialog, removes the backdrop on the next tick, and forces a full repaint (immediately and again after 0.2s). Never call `UIManager:close(dialog)` or `close_modal_backdrop(dialog)` at a site: the backdrop paints the full screen, so closing without the forced repaint leaves hatched, clipped screen corruption (#162).
+- Titles come from `bold_modal_title(text)` as the first `_added_widgets` entry on ButtonDialogs. InputDialogs render their own TitleBar, so they keep the `title` string and pass the dialog through `bold_input_title`, which swaps in a TitleBar with a bold face.
+- Widgets shown without `show_modal` have no backdrop and close with plain `UIManager:close`.
+
 ## E2E (emulator)
 
 `tests/e2e/run.sh` runs the kept-after-cancel scenario (#115, issue #116) inside a real KOReader emulator runtime: a throwaway sandbox home with a copy of `alfafeed.koplugin` plus a test-only driver plugin, a loopback fixture feed server, then deterministic asserts on the produced EPUBs (embedded images, well-formed XHTML). The dev emulator install is never mutated; the sandbox is deleted afterwards unless `ALFAFEED_E2E_KEEP=1`.
