@@ -2,6 +2,7 @@ local AlfaFeed = ...
 
 local BD = require("ui/bidi")
 local Device = require("device")
+local Font = require("ui/font")
 local InfoMessage = require("ui/widget/infomessage")
 local Size = require("ui/size")
 local TextBoxWidget = require("ui/widget/textboxwidget")
@@ -229,6 +230,7 @@ function AlfaFeed:confirmDelete(path)
             TextBoxWidget:new{
                 text = BD.filename(basename(path)),
                 width = math.floor(math.min(Screen:getWidth(), Screen:getHeight()) * 2 / 3),
+                face = Font:getFace("infofont"),
             },
         },
         buttons = {

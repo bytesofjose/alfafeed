@@ -3185,9 +3185,17 @@ check("tap source opens delete confirm modal with manifest and confirm cleans it
         end
     end
     expect(src_item ~= nil and src_item.callback ~= nil, "src row has no tap callback")
+    ScreenStub.getSize = function(self) return { w = self._w, h = self._h } end
     src_item.callback()
     UIManager:flush()
     local dialog = UIManager:getTopmostVisibleWidget()
+    local backdrop_found = false
+    for _, entry in ipairs(UIManager._window_stack or {}) do
+        local widget = entry.widget or entry
+        if widget and widget._modal_dialog == dialog then backdrop_found = true end
+    end
+    ScreenStub.getSize = nil
+    expect(backdrop_found, "modal backdrop was not created under dialog")
     expect(dialog ~= nil and dialog.title == nil,
         "clean confirm should use a custom bold title widget, not ButtonDialog title")
     local texts = {}
@@ -3244,6 +3252,35 @@ check("tap source opens delete confirm modal with manifest and confirm cleans it
     end
     expect(src_after ~= nil and src_after.meta ~= nil and src_after.meta:find("0 articles", 1, true) ~= nil,
         "cleaned src row should remain at zero, got: " .. tostring(src_after and src_after.meta))
+    return true
+end)
+
+check("article delete confirm shows bold wrapping title and faced filename", function()
+    UIManager:reset()
+    local inst = new_instance(bfile)
+    inst.path = script_dir .. "/.."
+    inst:confirmDelete(tmpbase .. "/src/a.epub")
+    UIManager:flush()
+    local dialog = UIManager:getTopmostVisibleWidget()
+    expect(dialog ~= nil, "delete confirm dialog missing")
+    local title_node = dialog._added_widgets and dialog._added_widgets[1]
+    expect(title_node ~= nil and title_node.width ~= nil,
+        "bold title is not a width-capped wrapping box: " .. tostring(title_node and title_node.width))
+    expect(title_node.face ~= nil and title_node.face.name == "smallinfofontbold",
+        "bold title face not bold")
+    local filename_node
+    local seen = {}
+    local function walk(node)
+        if type(node) ~= "table" or seen[node] then return end
+        seen[node] = true
+        if node.text == "a.epub" then filename_node = node end
+        for _, child in pairs(node) do
+            if type(child) == "table" then walk(child) end
+        end
+    end
+    walk(dialog)
+    expect(filename_node ~= nil, "filename node missing in delete confirm")
+    expect(filename_node.face ~= nil, "filename box has no face (runtime construction fails)")
     return true
 end)
 

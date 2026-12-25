@@ -22,11 +22,11 @@ local close_modal_backdrop
 local show_feedback_modal
 
 local function bold_modal_title(text)
-    return TextWidget:new{
+    return TextBoxWidget:new{
         text = text,
         face = Font:getFace("smallinfofontbold", 20),
+        width = math.floor(math.min(Screen:getWidth(), Screen:getHeight()) * 2 / 3),
         alignment = "center",
-        max_width = math.floor(math.min(Screen:getWidth(), Screen:getHeight()) * 2 / 3),
     }
 end
 
