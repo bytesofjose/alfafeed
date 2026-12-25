@@ -28,6 +28,10 @@ local stripExt = paths.stripExt
 local isNewsFile = paths.isNewsFile
 local fileMtime = paths.fileMtime
 
+local function oneLine(s)
+    return tostring(s):gsub("%s+", " ")
+end
+
 function AlfaFeed:isNewsEpub(path)
     if not path then return false end
     if not lower(path):match("%.epub$") then return false end
@@ -111,7 +115,7 @@ function AlfaFeed:showEndOfArticleDialog(current, prev_path, next_path)
     dialog = ButtonDialog:new{
         name = "zen_end_book",
         _added_widgets = {
-            bold_modal_title(T(_("End of article\n%1"), BD.filename(basename(current)))),
+            bold_modal_title(T(_("End of article\n%1"), oneLine(BD.filename(basename(current))))),
         },
         buttons = {
             {
@@ -192,7 +196,7 @@ function AlfaFeed:showArticleActions(path, title)
     local dialog
     dialog = ButtonDialog:new{
         _added_widgets = {
-            bold_modal_title(title or basename(path)),
+            bold_modal_title(oneLine(title or basename(path))),
         },
         buttons = {
             {
@@ -228,7 +232,7 @@ function AlfaFeed:confirmDelete(path)
             bold_modal_title(_("Delete this article?")),
             VerticalSpan:new{ width = Size.padding.default },
             TextBoxWidget:new{
-                text = BD.filename(basename(path)),
+                text = oneLine(BD.filename(basename(path))),
                 width = math.floor(math.min(Screen:getWidth(), Screen:getHeight()) * 2 / 3),
                 face = Font:getFace("infofont"),
             },

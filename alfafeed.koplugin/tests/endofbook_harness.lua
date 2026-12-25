@@ -3152,10 +3152,18 @@ check("clean data modal cancel repaints the underlying screen", function()
         end
     end
     expect(src_item ~= nil and src_item.callback ~= nil, "src row has no tap callback")
+    ScreenStub.getSize = function(self) return { w = self._w, h = self._h } end
     src_item.callback()
     UIManager:flush()
     local dialog = UIManager:getTopmostVisibleWidget()
     expect(dialog ~= nil, "clean modal not shown")
+    local backdrop_found = false
+    for _, entry in ipairs(UIManager._window_stack or {}) do
+        local widget = entry.widget or entry
+        if widget and widget._modal_dialog == dialog then backdrop_found = true end
+    end
+    ScreenStub.getSize = nil
+    expect(backdrop_found, "cancel modal backdrop was not created under dialog")
     local repaints = 0
     local original_repaint = UIManager.forceRePaint
     UIManager.forceRePaint = function() repaints = repaints + 1 end
@@ -3264,8 +3272,8 @@ check("article delete confirm shows bold wrapping title and faced filename", fun
     local dialog = UIManager:getTopmostVisibleWidget()
     expect(dialog ~= nil, "delete confirm dialog missing")
     local title_node = dialog._added_widgets and dialog._added_widgets[1]
-    expect(title_node ~= nil and title_node.width ~= nil,
-        "bold title is not a width-capped wrapping box: " .. tostring(title_node and title_node.width))
+    expect(title_node ~= nil and title_node.width == 400,
+        "bold title width mismatch (want 400): " .. tostring(title_node and title_node.width))
     expect(title_node.face ~= nil and title_node.face.name == "smallinfofontbold",
         "bold title face not bold")
     local filename_node
@@ -3273,7 +3281,7 @@ check("article delete confirm shows bold wrapping title and faced filename", fun
     local function walk(node)
         if type(node) ~= "table" or seen[node] then return end
         seen[node] = true
-        if node.text == "a.epub" then filename_node = node end
+        if node.text == "a.epub" or node.text == "a b.epub" then filename_node = node end
         for _, child in pairs(node) do
             if type(child) == "table" then walk(child) end
         end
@@ -3281,6 +3289,19 @@ check("article delete confirm shows bold wrapping title and faced filename", fun
     walk(dialog)
     expect(filename_node ~= nil, "filename node missing in delete confirm")
     expect(filename_node.face ~= nil, "filename box has no face (runtime construction fails)")
+    inst:showArticleActions(tmpbase .. "/src/a.epub", "word1\nword2\tword3")
+    UIManager:flush()
+    local actions_dialog = UIManager:getTopmostVisibleWidget()
+    local actions_title = actions_dialog and actions_dialog._added_widgets
+        and actions_dialog._added_widgets[1]
+    expect(actions_title ~= nil and actions_title.text == "word1 word2 word3",
+        "actions title kept interior whitespace: " .. tostring(actions_title and actions_title.text))
+    filename_node = nil
+    inst:confirmDelete(tmpbase .. "/src/a\nb.epub")
+    UIManager:flush()
+    walk(UIManager:getTopmostVisibleWidget())
+    expect(filename_node ~= nil and filename_node.text == "a b.epub",
+        "filename kept interior whitespace: " .. tostring(filename_node and filename_node.text))
     return true
 end)
 

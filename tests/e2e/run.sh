@@ -150,8 +150,12 @@ EOF
             return 1
         fi
     elif [ "$scenario" = "storage_modal" ]; then
-        if ! grep -qx "driver_ok=true" "$home_dir/result.txt" || ! grep -qx "dialog_shown=true" "$home_dir/result.txt" || ! grep -qx "title_found=true" "$home_dir/result.txt" || ! grep -qx "cancel_found=true" "$home_dir/result.txt" || ! grep -qx "backdrops_left=0" "$home_dir/result.txt" || ! grep -qx "dialog_closed=true" "$home_dir/result.txt" || ! grep -qx "base_present=true" "$home_dir/result.txt"; then
+        if ! grep -qx "driver_ok=true" "$home_dir/result.txt" || ! grep -qx "usage_found=true" "$home_dir/result.txt" || ! grep -qx "frame_before=true" "$home_dir/result.txt" || ! grep -qx "frame_after=true" "$home_dir/result.txt" || ! grep -qx "dialog_shown=true" "$home_dir/result.txt" || ! grep -qx "title_found=true" "$home_dir/result.txt" || ! grep -qx "cancel_found=true" "$home_dir/result.txt" || ! grep -qx "backdrops_left=0" "$home_dir/result.txt" || ! grep -qx "dialog_closed=true" "$home_dir/result.txt" || ! grep -qx "base_present=true" "$home_dir/result.txt"; then
             echo "FAIL [storage_modal] result assertions"
+            return 1
+        fi
+        if ! python3 "$ROOT/tests/e2e/compare_png.py" "$home_dir/storage-before.png" "$home_dir/storage-after.png" 0.002; then
+            echo "FAIL [storage_modal] framebuffer compare"
             return 1
         fi
     elif [ "$scenario" = "filter_pagination" ]; then

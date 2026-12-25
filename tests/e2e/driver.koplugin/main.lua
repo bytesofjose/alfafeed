@@ -995,7 +995,13 @@ function E2EDriver:runStorageModalScenario(config, lines, finish)
         clean_source = function()
             return { epubs = 1, total_bytes = 512, sidecars = 0, cache_entries = 1 }
         end,
+        storage_usage = function()
+            return { total = 512, count = 1, sources = { { name = "src", count = 1, bytes = 512 } } }
+        end,
     }
+    inst.loadSyncPlugin = function()
+        return sync_stub
+    end
     local function find_node(root, pred)
         local seen = {}
         local function walk(node)
@@ -1028,10 +1034,17 @@ function E2EDriver:runStorageModalScenario(config, lines, finish)
         if path then
             Screen:shot(path .. suffix)
         end
+        local dir = config.result_path:match("(.*/)")
+        Screen:shot(dir .. "storage" .. suffix .. ".png")
+        local fh = io.open(dir .. "storage" .. suffix .. ".png", "rb")
+        local exists = fh ~= nil
+        if fh then
+            fh:close()
+        end
+        return exists
     end
     local dialog
-    inst:showAllArticles()
-    inst:confirmCleanSource(sync_stub, "src")
+    local src_item
     local steps = {}
     local function run_next()
         local fn = table.remove(steps, 1)
@@ -1049,6 +1062,23 @@ function E2EDriver:runStorageModalScenario(config, lines, finish)
         end)
     end
     table.insert(steps, function()
+        inst:showStorage()
+        inst.settings_widget.items[1].callback()
+    end)
+    table.insert(steps, function()
+        for _, item in ipairs(inst.screen_widget.items or {}) do
+            if item.title == "src" then
+                src_item = item
+            end
+        end
+        table.insert(lines, "usage_found=" .. tostring(src_item ~= nil))
+        table.insert(lines, "frame_before=" .. tostring(shot("-before")))
+        if not src_item then
+            error("src usage row not found")
+        end
+        src_item.callback()
+    end)
+    table.insert(steps, function()
         for _, entry in ipairs(UIManager._window_stack or {}) do
             local widget = entry.widget or entry
             if widget and widget ~= inst.screen_widget and find_node(widget, function(node)
@@ -1063,7 +1093,6 @@ function E2EDriver:runStorageModalScenario(config, lines, finish)
             return node.text == "Clean data from src?"
         end)
         table.insert(lines, "title_found=" .. tostring(title_node ~= nil))
-        shot("-before")
         local cancel
         local function find_button(root, text)
             return find_node(root, function(node)
@@ -1082,7 +1111,7 @@ function E2EDriver:runStorageModalScenario(config, lines, finish)
         cancel.callback()
     end)
     table.insert(steps, function()
-        shot("-after")
+        table.insert(lines, "frame_after=" .. tostring(shot("-after")))
         local backdrops = 0
         local present = false
         local base_present = false
