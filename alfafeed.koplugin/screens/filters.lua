@@ -33,6 +33,9 @@ local settings_row_mod = dofile(plugin_dir .. "/../ui/settings_row.lua")
 local snippets = dofile(plugin_dir .. "/../util/snippets.lua")
 local order = dofile(plugin_dir .. "/../util/order.lua")
 local show_modal = modals.show_modal
+local close_modal = modals.close_modal
+local bold_modal_title = modals.bold_modal_title
+local bold_input_title = modals.bold_input_title
 local buildNavBar = nav.buildNavBar
 local iconBtn = nav.iconBtn
 local SettingsRow = settings_row_mod.SettingsRow
@@ -72,16 +75,17 @@ function AlfaFeed:openSearch()
         input = self.search_query or "",
         buttons = {
             {
-                { text = _("Cancel"), id = "close", callback = function() UIManager:close(dialog) end },
+                { text = _("Cancel"), id = "close", callback = function() close_modal(dialog) end },
                 { text = _("Search"), is_enter_default = true, callback = function()
                     local q = dialog:getInputText() or ""
-                    UIManager:close(dialog)
+                    close_modal(dialog)
                     self.search_query = q
                     self:push({kind="search", query=q})
                 end },
             },
         },
     }
+    bold_input_title(dialog)
     show_modal(dialog)
     dialog:onShowKeyboard()
 end
@@ -350,16 +354,26 @@ function AlfaFeed:openViewFilterDialog()
                     self:refresh()
                 end },
                 { icon = "refresh", callback = function()
-                    local ConfirmBox = require("ui/widget/confirmbox")
-                    local confirm = ConfirmBox:new{
-                        text = _("Reset view, filters and order to defaults?"),
-                        ok_text = _("Reset"),
-                        ok_callback = function()
-                            self.active_filter = nil
-                            self.order_by = "random"
-                            self:_clearRandomOrder()
-                            apply()
-                        end,
+                    local ButtonDialog = require("ui/widget/buttondialog")
+                    local confirm
+                    confirm = ButtonDialog:new{
+                        _added_widgets = {
+                            bold_modal_title(_("Reset view, filters and order to defaults?")),
+                        },
+                        buttons = {
+                            {
+                                { text = _("Cancel"), callback = function()
+                                    close_modal(confirm)
+                                end },
+                                { text = _("Reset"), is_enter_default = true, callback = function()
+                                    close_modal(confirm)
+                                    self.active_filter = nil
+                                    self.order_by = "random"
+                                    self:_clearRandomOrder()
+                                    apply()
+                                end },
+                            },
+                        },
                     }
                     show_modal(confirm)
                 end },

@@ -10,6 +10,9 @@ local plugin_dir = debug.getinfo(1, "S").source:match("^@(.*)/[^/]*$") or "."
 local modals = dofile(plugin_dir .. "/modals.lua")
 local show_modal = modals.show_modal
 local show_feedback_modal = modals.show_feedback_modal
+local close_modal = modals.close_modal
+local bold_modal_title = modals.bold_modal_title
+local bold_input_title = modals.bold_input_title
 local feed_form_mod = dofile(plugin_dir .. "/feed_form.lua")
 local FeedFormScreen = feed_form_mod.FeedFormScreen
 
@@ -58,7 +61,7 @@ function AlfaFeed:openSourceEditor(sync_plugin, source, preset)
     local persist
     local function closeDialog()
         if dialog then
-            UIManager:close(dialog)
+            close_modal(dialog)
         end
     end
     local function reopen(fn)
@@ -94,7 +97,7 @@ function AlfaFeed:openSourceEditor(sync_plugin, source, preset)
             input = table.concat(adv[field] or {}, ", "),
             buttons = {
                 {
-                    { text = _("Cancel"), id = "close", callback = function() UIManager:close(list_dialog) end },
+                    { text = _("Cancel"), id = "close", callback = function() close_modal(list_dialog) end },
                     { text = _("Set"), is_enter_default = true, callback = function()
                         local raw = list_dialog:getInputText() or ""
                         local out = {}
@@ -105,13 +108,14 @@ function AlfaFeed:openSourceEditor(sync_plugin, source, preset)
                             end
                         end
                         adv[field] = out
-                        UIManager:close(list_dialog)
+                        close_modal(list_dialog)
                         persist()
                         UIManager:nextTick(reopen_fn)
                     end },
                 },
             },
         }
+        bold_input_title(list_dialog)
         show_modal(list_dialog)
         list_dialog:onShowKeyboard()
     end
@@ -125,8 +129,9 @@ function AlfaFeed:openSourceEditor(sync_plugin, source, preset)
     end
     showAdvanced = function()
         dialog = ButtonDialog:new{
-            title = _("Advanced"),
-            title_align = "center",
+            _added_widgets = {
+                bold_modal_title(_("Advanced")),
+            },
             buttons = {
                 { toggleRow(_("Show title"), adv.show_title, function(v) adv.show_title = v end, showAdvanced) },
                 { toggleRow(_("Show author"), adv.show_author, function(v) adv.show_author = v end, showAdvanced) },
@@ -169,8 +174,9 @@ function AlfaFeed:openSourceEditor(sync_plugin, source, preset)
     end
     showAdvancedMore = function()
         dialog = ButtonDialog:new{
-            title = _("Advanced"),
-            title_align = "center",
+            _added_widgets = {
+                bold_modal_title(_("Advanced")),
+            },
             buttons = {
                 {
                     { text = T(_("Timeout: %1 s"), adv.fetch_timeout), callback = function()
@@ -337,7 +343,7 @@ function AlfaFeed:openSourceEditor(sync_plugin, source, preset)
                         text = _("Cancel"),
                         id = "close",
                         callback = function()
-                            UIManager:close(dialog)
+                            close_modal(dialog)
                         end,
                     },
                     {
@@ -352,7 +358,7 @@ function AlfaFeed:openSourceEditor(sync_plugin, source, preset)
                             else
                                 category = new_value
                             end
-                            UIManager:close(dialog)
+                            close_modal(dialog)
                             persist()
                             refreshForm()
                         end,
@@ -360,6 +366,7 @@ function AlfaFeed:openSourceEditor(sync_plugin, source, preset)
                 },
             },
         }
+        bold_input_title(dialog)
         show_modal(dialog)
         dialog:onShowKeyboard()
     end

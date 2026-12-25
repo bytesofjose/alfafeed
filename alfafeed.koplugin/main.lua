@@ -72,14 +72,6 @@ local buildNavBar = nav.buildNavBar
 local SettingsRow = settings_row_mod.SettingsRow
 local news_mod = dofile(plugin_dir .. "/screens/news.lua")
 local NewsScreen = news_mod.NewsScreen
-local modals = dofile(plugin_dir .. "/screens/modals.lua")
-local show_modal = modals.show_modal
-local close_modal_backdrop = modals.close_modal_backdrop
-local show_feedback_modal = modals.show_feedback_modal
-local bold_modal_title = modals.bold_modal_title
-local close_modal = modals.close_modal
-local modal_row = modals.modal_row
-
 local SETTINGS_FILE_NAME = "alfafeed.lua"
 local CATEGORIES_FILE_NAME = "alfafeed_categories.lua"
 local DOWNLOADS_DIR_NAME = "alfafeed_downloads"

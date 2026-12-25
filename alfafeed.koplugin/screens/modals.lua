@@ -22,12 +22,40 @@ local close_modal_backdrop
 local show_feedback_modal
 
 local function bold_modal_title(text)
-    return TextWidget:new{
+    return TextBoxWidget:new{
         text = text,
         face = Font:getFace("smallinfofontbold", 20),
+        width = math.floor(math.min(Screen:getWidth(), Screen:getHeight()) * 2 / 3),
         alignment = "center",
-        max_width = math.floor(math.min(Screen:getWidth(), Screen:getHeight()) * 2 / 3),
     }
+end
+
+local function bold_input_title(dialog)
+    local TitleBar = require("ui/widget/titlebar")
+    local old_bar = dialog.title_bar
+    local bar = TitleBar:new{
+        width = dialog.width,
+        align = "left",
+        with_bottom_line = true,
+        title = dialog.title,
+        title_multilines = true,
+        bottom_v_padding = dialog.bottom_v_padding or 0,
+        info_text = dialog.description,
+        left_icon = dialog.title_bar_left_icon,
+        left_icon_tap_callback = dialog.title_bar_left_icon_tap_callback,
+        show_parent = dialog,
+        title_face = Font:getFace("smallinfofontbold", 20),
+    }
+    dialog.title_bar = bar
+    if dialog.vgroup then
+        for i, widget in ipairs(dialog.vgroup) do
+            if widget == old_bar then
+                dialog.vgroup[i] = bar
+                break
+            end
+        end
+    end
+    return dialog
 end
 
 local function close_modal(modal_dialog)
@@ -110,15 +138,10 @@ show_feedback_modal = function(title, text, on_ok)
         buttons = {
             {
                 { text = _("OK"), is_enter_default = true, callback = function()
-                    UIManager:close(dialog)
-                    UIManager:nextTick(function()
-                        close_modal_backdrop(dialog)
-                        UIManager:forceRePaint()
-                        UIManager:scheduleIn(0.2, function() UIManager:forceRePaint() end)
-                        if on_ok then
-                            on_ok()
-                        end
-                    end)
+                    close_modal(dialog)
+                    if on_ok then
+                        UIManager:nextTick(on_ok)
+                    end
                 end },
             },
         },
@@ -189,5 +212,6 @@ return {
     close_modal_backdrop = close_modal_backdrop,
     show_feedback_modal = show_feedback_modal,
     bold_modal_title = bold_modal_title,
+    bold_input_title = bold_input_title,
     modal_row = modal_row,
 }

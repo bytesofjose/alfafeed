@@ -28,7 +28,8 @@ local plugin_dir = debug.getinfo(1, "S").source:match("^@(.*)/[^/]*$") or "."
 local modals = dofile(plugin_dir .. "/modals.lua")
 local show_modal = modals.show_modal
 local show_feedback_modal = modals.show_feedback_modal
-local close_modal_backdrop = modals.close_modal_backdrop
+local close_modal = modals.close_modal
+local bold_input_title = modals.bold_input_title
 local modal_row = modals.modal_row
 
 
@@ -84,9 +85,8 @@ function AlfaFeed:_pickServerFeed(sync_plugin, on_pick, on_fail, on_add)
     local function close_picker()
         if picker then
             local closing = picker
-            UIManager:close(picker)
             picker = nil
-            close_modal_backdrop(closing)
+            close_modal(closing)
         end
     end
 
@@ -101,8 +101,7 @@ function AlfaFeed:_pickServerFeed(sync_plugin, on_pick, on_fail, on_add)
                         text = _("Cancel"),
                         id = "close",
                         callback = function()
-                            UIManager:close(input_dialog)
-                            close_modal_backdrop(input_dialog)
+                            close_modal(input_dialog)
                         end,
                     },
                     {
@@ -111,14 +110,14 @@ function AlfaFeed:_pickServerFeed(sync_plugin, on_pick, on_fail, on_add)
                         callback = function()
                             query = input_dialog:getInputText() or ""
                             page = 1
-                            UIManager:close(input_dialog)
-                            close_modal_backdrop(input_dialog)
+                            close_modal(input_dialog)
                             rebuild_body()
                         end,
                     },
                 },
             },
         }
+        bold_input_title(input_dialog)
         show_modal(input_dialog)
         input_dialog:onShowKeyboard()
     end

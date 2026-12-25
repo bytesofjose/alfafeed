@@ -25,7 +25,7 @@ local plugin_dir = debug.getinfo(1, "S").source:match("^@(.*)/[^/]*$") or "."
 local modals = dofile(plugin_dir .. "/modals.lua")
 local show_modal = modals.show_modal
 local show_feedback_modal = modals.show_feedback_modal
-local close_modal_backdrop = modals.close_modal_backdrop
+local close_modal = modals.close_modal
 local modal_row = modals.modal_row
 local paths = dofile(plugin_dir .. "/../util/paths.lua")
 local basename = paths.basename
@@ -50,9 +50,8 @@ function AlfaFeed:_showAddFeedChooser(sync_plugin)
     local function close_chooser()
         if dialog then
             local closing = dialog
-            UIManager:close(dialog)
             dialog = nil
-            close_modal_backdrop(closing)
+            close_modal(closing)
         end
     end
     local close_size = Screen:scaleBySize(96)
@@ -268,9 +267,8 @@ function AlfaFeed:_confirmImportOpml(sync_plugin, path)
     local function close_dialog()
         if dialog then
             local closing = dialog
-            UIManager:close(dialog)
             dialog = nil
-            close_modal_backdrop(closing)
+            close_modal(closing)
         end
     end
     local close_size = Screen:scaleBySize(96)

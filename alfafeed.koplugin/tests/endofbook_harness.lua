@@ -236,6 +236,7 @@ local generic_names = {
     "ui/widget/imagewidget",
     "ui/widget/infomessage",
     "ui/widget/buttondialog",
+    "ui/widget/titlebar",
     "ui/widget/confirmbox",
     "ui/gesturerange",
     "logger",
@@ -294,7 +295,7 @@ package.preload["ffi/blitbuffer"] = function()
     return { COLOR_WHITE = 0, COLOR_DARK_GRAY = 1 }
 end
 package.preload["ui/font"] = function()
-    return { getFace = function(_, _, size) return { size = size or 12 } end }
+    return { getFace = function(_, name, size) return { name = name, size = size or 12 } end }
 end
 package.preload["ui/geometry"] = function()
     return { new = function(_, t) return t end }
@@ -459,7 +460,15 @@ check("AC1 finish screens swept, pane shown synchronously as zen_end_book", func
     expect(not contains_widget(enddoc), "end_document still on stack")
     expect(not contains_widget(zen), "zen_end_book still on stack")
     expect(contains_widget(dialog), "own dialog swept by second sweep")
-    expect(inst.eoa_dialog.title ~= nil and inst.eoa_dialog.title:match("End of article") ~= nil, "dialog title mismatch")
+    local title_found = false
+    for _, widget in ipairs(inst.eoa_dialog._added_widgets or {}) do
+        if widget.text ~= nil and widget.text:match("End of article") ~= nil then
+            title_found = true
+            expect(widget.face ~= nil and widget.face.name == "smallinfofontbold",
+                "eoa dialog title face not bold")
+        end
+    end
+    expect(title_found, "dialog title mismatch")
     expect(find_button(inst.eoa_dialog, "Back to AlfaFeed") ~= nil, "missing Back to AlfaFeed button")
     expect(find_button(inst.eoa_dialog, "News list") == nil, "stale News list button present")
     expect(find_button(inst.eoa_dialog, "Previous article") ~= nil, "missing Previous article button")
@@ -999,6 +1008,9 @@ check("form field row opens InputDialog and save updates value", function()
     UIManager:flush()
     local dialog = UIManager:getTopmostVisibleWidget()
     expect(dialog ~= nil and dialog.title == "Feed URL", "url dialog not on top")
+    expect(dialog.title_bar ~= nil and dialog.title_bar.title_face ~= nil
+        and dialog.title_bar.title_face.name == "smallinfofontbold",
+        "input dialog title face not bold")
     expect(dialog.input == "", "url dialog initial input not empty")
     dialog.input = "https://x/typed"
     find_button(dialog, "Save").callback()
@@ -2751,19 +2763,19 @@ check("order by dialog default random, tap applies and persists, defaults resets
     nav.left[2].onTap()
     UIManager:flush()
     local confirm = UIManager:getTopmostVisibleWidget()
-    expect(confirm ~= nil and confirm ~= inst.filters_widget and confirm.ok_text == "Reset"
-        and type(confirm.ok_callback) == "function",
+    expect(confirm ~= nil and confirm ~= inst.filters_widget
+        and find_button(confirm, "Reset") ~= nil and find_button(confirm, "Cancel") ~= nil,
         "defaults confirmation modal missing")
-    UIManager:close(confirm)
+    find_button(confirm, "Cancel").callback()
     UIManager:flush()
     expect(inst.order_by == "name", "cancelled defaults reset changed order: " .. tostring(inst.order_by))
     expect(inst.filters_widget ~= nil, "filters screen closed on cancelled defaults")
     nav.left[2].onTap()
     UIManager:flush()
     local confirm2 = UIManager:getTopmostVisibleWidget()
-    expect(confirm2 ~= nil and confirm2.ok_text == "Reset" and type(confirm2.ok_callback) == "function",
+    expect(confirm2 ~= nil and find_button(confirm2, "Reset") ~= nil,
         "defaults reset confirmation missing on second tap")
-    confirm2.ok_callback()
+    find_button(confirm2, "Reset").callback()
     UIManager:flush()
     expect(inst.order_by == "random", "defaults did not reset order: " .. tostring(inst.order_by))
     expect(inst.settings.data.order_by == "random",
@@ -3184,10 +3196,18 @@ check("clean data modal cancel repaints the underlying screen", function()
         end
     end
     expect(src_item ~= nil and src_item.callback ~= nil, "src row has no tap callback")
+    ScreenStub.getSize = function(self) return { w = self._w, h = self._h } end
     src_item.callback()
     UIManager:flush()
     local dialog = UIManager:getTopmostVisibleWidget()
     expect(dialog ~= nil, "clean modal not shown")
+    local backdrop_found = false
+    for _, entry in ipairs(UIManager._window_stack or {}) do
+        local widget = entry.widget or entry
+        if widget and widget._modal_dialog == dialog then backdrop_found = true end
+    end
+    ScreenStub.getSize = nil
+    expect(backdrop_found, "cancel modal backdrop was not created under dialog")
     local repaints = 0
     local original_repaint = UIManager.forceRePaint
     UIManager.forceRePaint = function() repaints = repaints + 1 end
@@ -3217,9 +3237,17 @@ check("tap source opens delete confirm modal with manifest and confirm cleans it
         end
     end
     expect(src_item ~= nil and src_item.callback ~= nil, "src row has no tap callback")
+    ScreenStub.getSize = function(self) return { w = self._w, h = self._h } end
     src_item.callback()
     UIManager:flush()
     local dialog = UIManager:getTopmostVisibleWidget()
+    local backdrop_found = false
+    for _, entry in ipairs(UIManager._window_stack or {}) do
+        local widget = entry.widget or entry
+        if widget and widget._modal_dialog == dialog then backdrop_found = true end
+    end
+    ScreenStub.getSize = nil
+    expect(backdrop_found, "modal backdrop was not created under dialog")
     expect(dialog ~= nil and dialog.title == nil,
         "clean confirm should use a custom bold title widget, not ButtonDialog title")
     local texts = {}
@@ -3247,8 +3275,22 @@ check("tap source opens delete confirm modal with manifest and confirm cleans it
     expect(body:find("Clean data from src?", 1, true) ~= nil, "modal title text missing: " .. body)
     expect(body:find("EPUB", 1, true) ~= nil, "modal does not name EPUB files: " .. body)
     expect(play_icons >= 1, "modal lines missing play icon prefix")
+    expect(dialog._added_widgets ~= nil and dialog._added_widgets[1].face ~= nil
+        and dialog._added_widgets[1].face.name == "smallinfofontbold",
+        "clean confirm title face not bold")
+    local repaints = 0
+    local original_repaint = UIManager.forceRePaint
+    UIManager.forceRePaint = function() repaints = repaints + 1 end
     find_button(dialog, "Delete").callback()
     UIManager:flush()
+    UIManager.forceRePaint = original_repaint
+    expect(repaints >= 1, "delete confirm did not repaint after close")
+    for _, entry in ipairs(UIManager._window_stack or {}) do
+        local widget = entry.widget or entry
+        expect(widget ~= dialog, "dialog remained on stack after delete")
+        expect(not (widget and widget._modal_dialog == dialog),
+            "backdrop remained on stack after delete")
+    end
     local fh = io.open(tmpbase .. "/src/big.epub", "r")
     expect(fh == nil, "src epub still present after confirm")
     if fh then fh:close() end
@@ -3262,6 +3304,48 @@ check("tap source opens delete confirm modal with manifest and confirm cleans it
     end
     expect(src_after ~= nil and src_after.meta ~= nil and src_after.meta:find("0 articles", 1, true) ~= nil,
         "cleaned src row should remain at zero, got: " .. tostring(src_after and src_after.meta))
+    return true
+end)
+
+check("article delete confirm shows bold wrapping title and faced filename", function()
+    UIManager:reset()
+    local inst = new_instance(bfile)
+    inst.path = script_dir .. "/.."
+    inst:confirmDelete(tmpbase .. "/src/a.epub")
+    UIManager:flush()
+    local dialog = UIManager:getTopmostVisibleWidget()
+    expect(dialog ~= nil, "delete confirm dialog missing")
+    local title_node = dialog._added_widgets and dialog._added_widgets[1]
+    expect(title_node ~= nil and title_node.width == 400,
+        "bold title width mismatch (want 400): " .. tostring(title_node and title_node.width))
+    expect(title_node.face ~= nil and title_node.face.name == "smallinfofontbold",
+        "bold title face not bold")
+    local filename_node
+    local seen = {}
+    local function walk(node)
+        if type(node) ~= "table" or seen[node] then return end
+        seen[node] = true
+        if node.text == "a.epub" or node.text == "a b.epub" then filename_node = node end
+        for _, child in pairs(node) do
+            if type(child) == "table" then walk(child) end
+        end
+    end
+    walk(dialog)
+    expect(filename_node ~= nil, "filename node missing in delete confirm")
+    expect(filename_node.face ~= nil, "filename box has no face (runtime construction fails)")
+    inst:showArticleActions(tmpbase .. "/src/a.epub", "word1\nword2\tword3")
+    UIManager:flush()
+    local actions_dialog = UIManager:getTopmostVisibleWidget()
+    local actions_title = actions_dialog and actions_dialog._added_widgets
+        and actions_dialog._added_widgets[1]
+    expect(actions_title ~= nil and actions_title.text == "word1 word2 word3",
+        "actions title kept interior whitespace: " .. tostring(actions_title and actions_title.text))
+    filename_node = nil
+    inst:confirmDelete(tmpbase .. "/src/a\nb.epub")
+    UIManager:flush()
+    walk(UIManager:getTopmostVisibleWidget())
+    expect(filename_node ~= nil and filename_node.text == "a b.epub",
+        "filename kept interior whitespace: " .. tostring(filename_node and filename_node.text))
     return true
 end)
 

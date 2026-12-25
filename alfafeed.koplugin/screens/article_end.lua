@@ -1,7 +1,13 @@
 local AlfaFeed = ...
 
 local BD = require("ui/bidi")
+local Device = require("device")
+local Font = require("ui/font")
 local InfoMessage = require("ui/widget/infomessage")
+local Size = require("ui/size")
+local TextBoxWidget = require("ui/widget/textboxwidget")
+local VerticalSpan = require("ui/widget/verticalspan")
+local Screen = Device.screen
 local UIManager = require("ui/uimanager")
 local lfs = require("libs/libkoreader-lfs")
 local logger = require("logger")
@@ -11,7 +17,8 @@ local T = require("ffi/util").template
 local plugin_dir = debug.getinfo(1, "S").source:match("^@(.*)/[^/]*$") or "."
 local modals = dofile(plugin_dir .. "/modals.lua")
 local show_modal = modals.show_modal
-local close_modal_backdrop = modals.close_modal_backdrop
+local close_modal = modals.close_modal
+local bold_modal_title = modals.bold_modal_title
 local paths = dofile(plugin_dir .. "/../util/paths.lua")
 local normalizePath = paths.normalizePath
 local basename = paths.basename
@@ -20,6 +27,10 @@ local lower = paths.lower
 local stripExt = paths.stripExt
 local isNewsFile = paths.isNewsFile
 local fileMtime = paths.fileMtime
+
+local function oneLine(s)
+    return tostring(s):gsub("%s+", " ")
+end
 
 function AlfaFeed:isNewsEpub(path)
     if not path then return false end
@@ -99,12 +110,13 @@ function AlfaFeed:showEndOfArticleDialog(current, prev_path, next_path)
     local ButtonDialog = require("ui/widget/buttondialog")
     local dialog
     local function closeDialog()
-        if dialog then UIManager:close(dialog) end
+        if dialog then close_modal(dialog) end
     end
     dialog = ButtonDialog:new{
         name = "zen_end_book",
-        title = T(_("End of article\n%1"), BD.filename(basename(current))),
-        title_align = "center",
+        _added_widgets = {
+            bold_modal_title(T(_("End of article\n%1"), oneLine(BD.filename(basename(current))))),
+        },
         buttons = {
             {
                 {
@@ -183,31 +195,28 @@ function AlfaFeed:showArticleActions(path, title)
     local ButtonDialog = require("ui/widget/buttondialog")
     local dialog
     dialog = ButtonDialog:new{
-        title = title or basename(path),
-        title_align = "center",
+        _added_widgets = {
+            bold_modal_title(oneLine(title or basename(path))),
+        },
         buttons = {
             {
                 { text = _("Open"), icon = "book.opened", callback = function()
-                    UIManager:close(dialog)
-                    close_modal_backdrop(dialog)
+                    close_modal(dialog)
                     self:openArticle(path)
                 end },
                 { text = _("Delete"), icon = "cancel", callback = function()
-                    UIManager:close(dialog)
-                    close_modal_backdrop(dialog)
+                    close_modal(dialog)
                     self:confirmDelete(path)
                 end },
             },
             {
                 { text = _("Show in file manager"), icon = "appbar.filebrowser", callback = function()
-                    UIManager:close(dialog)
-                    close_modal_backdrop(dialog)
+                    close_modal(dialog)
                     self:openFolderInFM(dirname(path) .. "/")
                 end },
             },
             { { text = _("Cancel"), icon = "close", callback = function()
-                UIManager:close(dialog)
-                close_modal_backdrop(dialog)
+                close_modal(dialog)
             end } },
         },
     }
@@ -216,20 +225,37 @@ function AlfaFeed:showArticleActions(path, title)
 end
 
 function AlfaFeed:confirmDelete(path)
-    local ConfirmBox = require("ui/widget/confirmbox")
-    show_modal(ConfirmBox:new{
-        text = T(_("Delete this article?\n\n%1"), BD.filename(basename(path))),
-        ok_text = _("Delete"),
-        ok_callback = function()
-            local ok, err = os.remove(path)
-            if ok then
-                UIManager:show(InfoMessage:new{ text = _("Deleted."), timeout = 2 })
-                self:refresh()
-            else
-                UIManager:show(InfoMessage:new{ text = T(_("Delete failed: %1"), tostring(err)) })
-            end
-        end,
-    })
+    local ButtonDialog = require("ui/widget/buttondialog")
+    local dialog
+    dialog = ButtonDialog:new{
+        _added_widgets = {
+            bold_modal_title(_("Delete this article?")),
+            VerticalSpan:new{ width = Size.padding.default },
+            TextBoxWidget:new{
+                text = oneLine(BD.filename(basename(path))),
+                width = math.floor(math.min(Screen:getWidth(), Screen:getHeight()) * 2 / 3),
+                face = Font:getFace("infofont"),
+            },
+        },
+        buttons = {
+            {
+                { text = _("Cancel"), callback = function()
+                    close_modal(dialog)
+                end },
+                { text = _("Delete"), is_enter_default = true, callback = function()
+                    close_modal(dialog)
+                    local ok, err = os.remove(path)
+                    if ok then
+                        UIManager:show(InfoMessage:new{ text = _("Deleted."), timeout = 2 })
+                        self:refresh()
+                    else
+                        UIManager:show(InfoMessage:new{ text = T(_("Delete failed: %1"), tostring(err)) })
+                    end
+                end },
+            },
+        },
+    }
+    show_modal(dialog)
 end
 
 return AlfaFeed
