@@ -1,11 +1,20 @@
 local AlfaFeed = ...
 
 local BD = require("ui/bidi")
+local Blitbuffer = require("ffi/blitbuffer")
+local CenterContainer = require("ui/widget/container/centercontainer")
 local Device = require("device")
 local Font = require("ui/font")
+local FrameContainer = require("ui/widget/container/framecontainer")
+local Geom = require("ui/geometry")
+local GestureRange = require("ui/gesturerange")
+local HorizontalGroup = require("ui/widget/horizontalgroup")
 local InfoMessage = require("ui/widget/infomessage")
+local InputContainer = require("ui/widget/container/inputcontainer")
+local LineWidget = require("ui/widget/linewidget")
 local Size = require("ui/size")
 local TextBoxWidget = require("ui/widget/textboxwidget")
+local VerticalGroup = require("ui/widget/verticalgroup")
 local VerticalSpan = require("ui/widget/verticalspan")
 local Screen = Device.screen
 local UIManager = require("ui/uimanager")
@@ -19,6 +28,7 @@ local modals = dofile(plugin_dir .. "/modals.lua")
 local show_modal = modals.show_modal
 local close_modal = modals.close_modal
 local bold_modal_title = modals.bold_modal_title
+local modal_row = modals.modal_row
 local paths = dofile(plugin_dir .. "/../util/paths.lua")
 local normalizePath = paths.normalizePath
 local basename = paths.basename
@@ -192,34 +202,76 @@ function AlfaFeed:openFolderInFM(path)
 end
 
 function AlfaFeed:showArticleActions(path, title)
-    local ButtonDialog = require("ui/widget/buttondialog")
+    local screen_w, screen_h = Screen:getWidth(), Screen:getHeight()
+    local dialog_w = math.floor(math.min(screen_w, screen_h) * 0.9)
+    local frame_padding = Size.padding.large
+    local frame_border = Size.border.window or 2
+    local row_w = dialog_w - 2 * frame_padding - 2 * frame_border
+    local sep_h = Screen:scaleBySize(2)
+    local pair_w = math.floor((row_w - sep_h) / 2)
     local dialog
-    dialog = ButtonDialog:new{
-        _added_widgets = {
-            bold_modal_title(oneLine(title or basename(path))),
-        },
-        buttons = {
-            {
-                { text = _("Open"), icon = "book.opened", callback = function()
-                    close_modal(dialog)
+    local function closeDialog()
+        if dialog then close_modal(dialog) end
+    end
+    local function sep(color)
+        return LineWidget:new{
+            dimen = Geom:new{ w = row_w, h = sep_h },
+            background = color,
+        }
+    end
+    local frame = FrameContainer:new{
+        padding = frame_padding,
+        bordersize = frame_border,
+        radius = Size.radius.window,
+        background = Blitbuffer.COLOR_WHITE,
+        VerticalGroup:new{
+            bold_modal_title(oneLine(title or basename(path)), row_w),
+            sep(Blitbuffer.COLOR_GRAY),
+            HorizontalGroup:new{
+                modal_row("book.opened", _("Open"), pair_w, function()
+                    closeDialog()
                     self:openArticle(path)
-                end },
-                { text = _("Delete"), icon = "cancel", callback = function()
-                    close_modal(dialog)
+                end),
+                LineWidget:new{
+                    dimen = Geom:new{ w = sep_h, h = Size.item.height_large },
+                    background = Blitbuffer.COLOR_LIGHT_GRAY,
+                },
+                modal_row("cancel", _("Delete"), pair_w, function()
+                    closeDialog()
                     self:confirmDelete(path)
-                end },
+                end),
             },
-            {
-                { text = _("Show in file manager"), icon = "appbar.filebrowser", callback = function()
-                    close_modal(dialog)
-                    self:openFolderInFM(dirname(path) .. "/")
-                end },
-            },
-            { { text = _("Cancel"), icon = "close", callback = function()
-                close_modal(dialog)
-            end } },
+            sep(Blitbuffer.COLOR_LIGHT_GRAY),
+            modal_row("appbar.filebrowser", _("Show in file manager"), row_w, function()
+                closeDialog()
+                self:openFolderInFM(dirname(path) .. "/")
+            end),
+            sep(Blitbuffer.COLOR_LIGHT_GRAY),
+            modal_row("close", _("Cancel"), row_w, function()
+                closeDialog()
+            end),
         },
     }
+    local fullscreen = Geom:new{ x = 0, y = 0, w = screen_w, h = screen_h }
+    dialog = InputContainer:new{
+        dimen = fullscreen,
+        ges_events = {
+            TapClose = {
+                GestureRange:new{ ges = "tap", range = fullscreen },
+            },
+        },
+        CenterContainer:new{
+            dimen = fullscreen,
+            frame,
+        },
+    }
+    dialog.onTapClose = function(_, _, ges)
+        if ges and ges.pos and frame.dimen and frame.dimen:contains(ges.pos) then
+            return true
+        end
+        closeDialog()
+        return true
+    end
     show_modal(dialog)
     return true
 end
