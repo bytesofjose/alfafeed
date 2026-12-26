@@ -3336,16 +3336,178 @@ check("article delete confirm shows bold wrapping title and faced filename", fun
     inst:showArticleActions(tmpbase .. "/src/a.epub", "word1\nword2\tword3")
     UIManager:flush()
     local actions_dialog = UIManager:getTopmostVisibleWidget()
-    local actions_title = actions_dialog and actions_dialog._added_widgets
-        and actions_dialog._added_widgets[1]
-    expect(actions_title ~= nil and actions_title.text == "word1 word2 word3",
-        "actions title kept interior whitespace: " .. tostring(actions_title and actions_title.text))
+    local actions_title_text
+    local function find_title(node, seen_nodes)
+        if type(node) ~= "table" or seen_nodes[node] then return end
+        seen_nodes[node] = true
+        if node.text == "word1 word2 word3" then actions_title_text = node.text end
+        for _, child in pairs(node) do
+            if type(child) == "table" then find_title(child, seen_nodes) end
+        end
+    end
+    find_title(actions_dialog, {})
+    expect(actions_title_text == "word1 word2 word3",
+        "actions title kept interior whitespace: " .. tostring(actions_title_text))
     filename_node = nil
     inst:confirmDelete(tmpbase .. "/src/a\nb.epub")
     UIManager:flush()
     walk(UIManager:getTopmostVisibleWidget())
     expect(filename_node ~= nil and filename_node.text == "a b.epub",
         "filename kept interior whitespace: " .. tostring(filename_node and filename_node.text))
+    return true
+end)
+
+check("article actions dialog shows icon rows and fires callbacks", function()
+    UIManager:reset()
+    local inst = new_instance(bfile)
+    inst.path = script_dir .. "/.."
+    local function collect_rows(dialog)
+        local rows = {}
+        local seen = {}
+        local function find_in(node, pred)
+            local inner_seen = {}
+            local function search(current)
+                if type(current) ~= "table" or inner_seen[current] then return nil end
+                inner_seen[current] = true
+                if pred(current) then return current end
+                for _, child in pairs(current) do
+                    if type(child) == "table" then
+                        local found = search(child)
+                        if found then return found end
+                    end
+                end
+                return nil
+            end
+            return search(node)
+        end
+        local function walk(node, ancestors)
+            if type(node) ~= "table" or seen[node] then return end
+            seen[node] = true
+            if type(node.onTap) == "function" and node.dimen ~= nil then
+                local icon_node = find_in(node, function(n) return type(n.icon) == "string" and n.icon ~= "" end)
+                local label_node = find_in(node, function(n) return type(n.text) == "string" and n.text ~= "" end)
+                table.insert(rows, {
+                    tap = node.onTap,
+                    node = node,
+                    icon = icon_node and icon_node.icon,
+                    label = label_node and label_node.text,
+                    ancestors = ancestors,
+                })
+            end
+            local child_ancestors = {}
+            for i, ancestor in ipairs(ancestors) do child_ancestors[i] = ancestor end
+            table.insert(child_ancestors, node)
+            for _, child in pairs(node) do
+                if type(child) == "table" then walk(child, child_ancestors) end
+            end
+        end
+        walk(dialog, {})
+        return rows
+    end
+    local function open_actions()
+        ScreenStub.getSize = function(self) return { w = self._w, h = self._h } end
+        inst:showArticleActions(tmpbase .. "/src/a.epub", "Some Article")
+        UIManager:flush()
+        ScreenStub.getSize = nil
+        return UIManager:getTopmostVisibleWidget()
+    end
+    local dialog = open_actions()
+    expect(dialog ~= nil, "actions dialog missing")
+    local rows = collect_rows(dialog)
+    expect(#rows == 4, "actions rows=" .. #rows .. " want 4")
+    local want = {
+        { "book.opened", "Open" },
+        { "cancel", "Delete" },
+        { "appbar.filebrowser", "Show in file manager" },
+        { "close", "Cancel" },
+    }
+    for i, expected in ipairs(want) do
+        expect(rows[i].icon == expected[1] and rows[i].label == expected[2],
+            "row " .. i .. " icon=" .. tostring(rows[i].icon) .. " label=" .. tostring(rows[i].label))
+    end
+    local by_label = {}
+    for _, row in ipairs(rows) do by_label[row.label] = row end
+    local pair_found = false
+    for _, ancestor in ipairs(by_label["Open"].ancestors) do
+        local shares = false
+        for _, other in ipairs(by_label["Delete"].ancestors) do
+            if other == ancestor then shares = true end
+        end
+        if shares then
+            local contained = 0
+            for _, row in ipairs(rows) do
+                for _, row_ancestor in ipairs(row.ancestors) do
+                    if row_ancestor == ancestor then
+                        contained = contained + 1
+                        break
+                    end
+                end
+            end
+            if contained == 2 then pair_found = true end
+        end
+    end
+    expect(pair_found, "Open and Delete are not paired on one row")
+    expect(dialog.layout ~= nil, "actions dialog has no focus layout")
+    expect(dialog.layout[1][1] == by_label["Open"].node, "focus layout[1][1] is not Open row")
+    expect(dialog.layout[1][2] == by_label["Delete"].node, "focus layout[1][2] is not Delete row")
+    expect(dialog.layout[2][1] == by_label["Show in file manager"].node, "focus layout[2][1] is not FM row")
+    expect(dialog.layout[3][1] == by_label["Cancel"].node, "focus layout[3][1] is not Cancel row")
+    expect(type(dialog.onClose) == "function", "actions dialog has no onClose (Back dismissal)")
+    local screen_before = inst.screen_widget
+    local repaints = 0
+    local original_repaint = UIManager.forceRePaint
+    UIManager.forceRePaint = function() repaints = repaints + 1 end
+    rows[4].tap()
+    UIManager:flush()
+    UIManager.forceRePaint = original_repaint
+    expect(repaints >= 1, "cancel did not repaint after close")
+    expect(inst.screen_widget == screen_before, "underlying screen changed after cancel")
+    for _, entry in ipairs(UIManager._window_stack or {}) do
+        local widget = entry.widget or entry
+        expect(widget ~= dialog, "actions dialog remained after cancel")
+        expect(not (widget and widget._modal_dialog == dialog), "actions backdrop remained after cancel")
+    end
+    dialog = open_actions()
+    local back_repaints = 0
+    UIManager.forceRePaint = function() back_repaints = back_repaints + 1 end
+    dialog.onClose()
+    UIManager:flush()
+    UIManager.forceRePaint = original_repaint
+    expect(back_repaints >= 1, "Back dismissal did not repaint after close")
+    for _, entry in ipairs(UIManager._window_stack or {}) do
+        local widget = entry.widget or entry
+        expect(widget ~= dialog, "actions dialog remained after Back dismissal")
+    end
+    ReaderUIStub.opened = nil
+    dialog = open_actions()
+    rows = collect_rows(dialog)
+    rows[1].tap()
+    UIManager:flush()
+    expect(ReaderUIStub.opened == tmpbase .. "/src/a.epub",
+        "Open row did not open article: " .. tostring(ReaderUIStub.opened))
+    dialog = open_actions()
+    rows = collect_rows(dialog)
+    rows[2].tap()
+    UIManager:flush()
+    local confirm = UIManager:getTopmostVisibleWidget()
+    local found_title = false
+    local function find_confirm_title(node, seen_nodes)
+        if type(node) ~= "table" or seen_nodes[node] then return end
+        seen_nodes[node] = true
+        if node.text == "Delete this article?" then found_title = true end
+        for _, child in pairs(node) do
+            if type(child) == "table" then find_confirm_title(child, seen_nodes) end
+        end
+    end
+    find_confirm_title(confirm, {})
+    expect(found_title, "Delete row did not open confirm dialog")
+    local FM = require("apps/filemanager/filemanager")
+    local shown_before = FM.shown_count or 0
+    dialog = open_actions()
+    rows = collect_rows(dialog)
+    rows[3].tap()
+    UIManager:flush()
+    expect((FM.shown_count or 0) == shown_before + 1, "FM row did not show file manager")
     return true
 end)
 
