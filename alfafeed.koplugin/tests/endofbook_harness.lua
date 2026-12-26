@@ -3388,6 +3388,7 @@ check("article actions dialog shows icon rows and fires callbacks", function()
                 local label_node = find_in(node, function(n) return type(n.text) == "string" and n.text ~= "" end)
                 table.insert(rows, {
                     tap = node.onTap,
+                    node = node,
                     icon = icon_node and icon_node.icon,
                     label = label_node and label_node.text,
                     ancestors = ancestors,
@@ -3446,6 +3447,12 @@ check("article actions dialog shows icon rows and fires callbacks", function()
         end
     end
     expect(pair_found, "Open and Delete are not paired on one row")
+    expect(dialog.layout ~= nil, "actions dialog has no focus layout")
+    expect(dialog.layout[1][1] == by_label["Open"].node, "focus layout[1][1] is not Open row")
+    expect(dialog.layout[1][2] == by_label["Delete"].node, "focus layout[1][2] is not Delete row")
+    expect(dialog.layout[2][1] == by_label["Show in file manager"].node, "focus layout[2][1] is not FM row")
+    expect(dialog.layout[3][1] == by_label["Cancel"].node, "focus layout[3][1] is not Cancel row")
+    expect(type(dialog.onClose) == "function", "actions dialog has no onClose (Back dismissal)")
     local screen_before = inst.screen_widget
     local repaints = 0
     local original_repaint = UIManager.forceRePaint
@@ -3459,6 +3466,17 @@ check("article actions dialog shows icon rows and fires callbacks", function()
         local widget = entry.widget or entry
         expect(widget ~= dialog, "actions dialog remained after cancel")
         expect(not (widget and widget._modal_dialog == dialog), "actions backdrop remained after cancel")
+    end
+    dialog = open_actions()
+    local back_repaints = 0
+    UIManager.forceRePaint = function() back_repaints = back_repaints + 1 end
+    dialog.onClose()
+    UIManager:flush()
+    UIManager.forceRePaint = original_repaint
+    expect(back_repaints >= 1, "Back dismissal did not repaint after close")
+    for _, entry in ipairs(UIManager._window_stack or {}) do
+        local widget = entry.widget or entry
+        expect(widget ~= dialog, "actions dialog remained after Back dismissal")
     end
     ReaderUIStub.opened = nil
     dialog = open_actions()

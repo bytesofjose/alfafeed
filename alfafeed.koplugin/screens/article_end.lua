@@ -4,6 +4,7 @@ local BD = require("ui/bidi")
 local Blitbuffer = require("ffi/blitbuffer")
 local CenterContainer = require("ui/widget/container/centercontainer")
 local Device = require("device")
+local FocusManager = require("ui/widget/focusmanager")
 local Font = require("ui/font")
 local FrameContainer = require("ui/widget/container/framecontainer")
 local Geom = require("ui/geometry")
@@ -41,6 +42,8 @@ local fileMtime = paths.fileMtime
 local function oneLine(s)
     return tostring(s):gsub("%s+", " ")
 end
+
+local ActionsDialog = FocusManager:extend{}
 
 function AlfaFeed:isNewsEpub(path)
     if not path then return false end
@@ -219,6 +222,21 @@ function AlfaFeed:showArticleActions(path, title)
             background = color,
         }
     end
+    local open_row = modal_row("book.opened", _("Open"), pair_w, function()
+        closeDialog()
+        self:openArticle(path)
+    end)
+    local delete_row = modal_row("cancel", _("Delete"), pair_w, function()
+        closeDialog()
+        self:confirmDelete(path)
+    end)
+    local fm_row = modal_row("appbar.filebrowser", _("Show in file manager"), row_w, function()
+        closeDialog()
+        self:openFolderInFM(dirname(path) .. "/")
+    end)
+    local cancel_row = modal_row("close", _("Cancel"), row_w, function()
+        closeDialog()
+    end)
     local frame = FrameContainer:new{
         padding = frame_padding,
         bordersize = frame_border,
@@ -228,32 +246,21 @@ function AlfaFeed:showArticleActions(path, title)
             bold_modal_title(oneLine(title or basename(path)), row_w),
             sep(Blitbuffer.COLOR_GRAY),
             HorizontalGroup:new{
-                modal_row("book.opened", _("Open"), pair_w, function()
-                    closeDialog()
-                    self:openArticle(path)
-                end),
+                open_row,
                 LineWidget:new{
                     dimen = Geom:new{ w = sep_h, h = Size.item.height_large },
                     background = Blitbuffer.COLOR_LIGHT_GRAY,
                 },
-                modal_row("cancel", _("Delete"), pair_w, function()
-                    closeDialog()
-                    self:confirmDelete(path)
-                end),
+                delete_row,
             },
             sep(Blitbuffer.COLOR_LIGHT_GRAY),
-            modal_row("appbar.filebrowser", _("Show in file manager"), row_w, function()
-                closeDialog()
-                self:openFolderInFM(dirname(path) .. "/")
-            end),
+            fm_row,
             sep(Blitbuffer.COLOR_LIGHT_GRAY),
-            modal_row("close", _("Cancel"), row_w, function()
-                closeDialog()
-            end),
+            cancel_row,
         },
     }
     local fullscreen = Geom:new{ x = 0, y = 0, w = screen_w, h = screen_h }
-    dialog = InputContainer:new{
+    dialog = ActionsDialog:new{
         dimen = fullscreen,
         ges_events = {
             TapClose = {
@@ -265,6 +272,15 @@ function AlfaFeed:showArticleActions(path, title)
             frame,
         },
     }
+    dialog.layout = { { open_row, delete_row }, { fm_row }, { cancel_row } }
+    if Device:hasKeys() then
+        dialog.key_events = dialog.key_events or {}
+        dialog.key_events.Close = { { Device.input.group.Back } }
+    end
+    dialog.onClose = function()
+        closeDialog()
+        return true
+    end
     dialog.onTapClose = function(_, _, ges)
         if ges and ges.pos and frame.dimen and frame.dimen:contains(ges.pos) then
             return true
