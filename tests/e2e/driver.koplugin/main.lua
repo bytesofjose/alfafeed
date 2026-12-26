@@ -61,7 +61,7 @@ function E2EDriver:runScenario()
     end
     local ok, err = pcall(function()
         local config = dofile(self.path .. "/e2e_config.lua")
-        if config.scenario == "picker_add" or config.scenario == "chooser_server" or config.scenario == "form_keyboard" or config.scenario == "pagination_footer" or config.scenario == "filter_pagination" or config.scenario == "picker_wait" or config.scenario == "summary_ok" or config.scenario == "account_sync" or config.scenario == "opml_import" or config.scenario == "invalid_url" or config.scenario == "password_dialog" or config.scenario == "server_reach" or config.scenario == "test_conn" or config.scenario == "auth_fallback" or config.scenario == "picker_pages" or config.scenario == "picker_multi" or config.scenario == "sync_failures" or config.scenario == "home_relocate1" or config.scenario == "order_by" or config.scenario == "diag_back" or config.scenario == "storage_modal" then
+        if config.scenario == "picker_add" or config.scenario == "chooser_server" or config.scenario == "form_keyboard" or config.scenario == "pagination_footer" or config.scenario == "filter_pagination" or config.scenario == "picker_wait" or config.scenario == "summary_ok" or config.scenario == "account_sync" or config.scenario == "opml_import" or config.scenario == "invalid_url" or config.scenario == "password_dialog" or config.scenario == "server_reach" or config.scenario == "test_conn" or config.scenario == "auth_fallback" or config.scenario == "picker_pages" or config.scenario == "picker_multi" or config.scenario == "sync_failures" or config.scenario == "home_relocate1" or config.scenario == "order_by" or config.scenario == "diag_back" or config.scenario == "storage_modal" or config.scenario == "actions_keyboard" then
             local okf, errf = pcall(function()
                 if config.scenario == "picker_add" then
                     self:runPickerAddScenario(config, lines, finish)
@@ -79,6 +79,8 @@ function E2EDriver:runScenario()
                     self:runDiagBackScenario(config, lines, finish)
                 elseif config.scenario == "storage_modal" then
                     self:runStorageModalScenario(config, lines, finish)
+                elseif config.scenario == "actions_keyboard" then
+                    self:runActionsKeyboardScenario(config, lines, finish)
                 elseif config.scenario == "picker_wait" then
                     self:runPickerWaitScenario(config, lines)
                 elseif config.scenario == "summary_ok" then
@@ -1114,6 +1116,100 @@ function E2EDriver:runStorageModalScenario(config, lines, finish)
         table.insert(lines, "frame_after=" .. tostring(shot("-after")))
         local backdrops = 0
         local present = false
+        local base_present = false
+        for _, entry in ipairs(UIManager._window_stack or {}) do
+            local widget = entry.widget or entry
+            if widget == dialog then
+                present = true
+            end
+            if widget == inst.screen_widget then
+                base_present = true
+            end
+            if widget and widget._modal_dialog == dialog then
+                backdrops = backdrops + 1
+            end
+        end
+        table.insert(lines, "backdrops_left=" .. backdrops)
+        table.insert(lines, "dialog_closed=" .. tostring(not present))
+        table.insert(lines, "base_present=" .. tostring(base_present))
+    end)
+    run_next()
+end
+
+function E2EDriver:runActionsKeyboardScenario(config, lines, finish)
+    local UIManager = require("ui/uimanager")
+    local Event = require("ui/event")
+    local main_chunk = assert(loadfile(self.path .. "/../alfafeed.koplugin/main.lua"))
+    local AlfaFeed = main_chunk()
+    local inst = setmetatable({}, { __index = AlfaFeed })
+    inst.path = self.path .. "/../alfafeed.koplugin"
+    inst.ui = self.ui
+    inst.news_dir = config.news_dir
+    inst.view_mode = "list"
+    inst.active_filter = nil
+    inst.category_map = { by_source = {}, categories = {} }
+    inst.nav_stack = {}
+    inst.screen_widget = nil
+    inst.eoa_dialog = nil
+    inst.settings = {
+        data = {},
+        readSetting = function(settings, key) return settings.data[key] end,
+        saveSetting = function(settings, key, value) settings.data[key] = value end,
+        flush = function() end,
+    }
+    inst:showAllArticles()
+    local dialog
+    local steps = {}
+    local function run_next()
+        local fn = table.remove(steps, 1)
+        if not fn then
+            finish(true)
+            return
+        end
+        UIManager:scheduleIn(1, function()
+            local ok, err = pcall(fn)
+            if not ok then
+                finish(false, err)
+                return
+            end
+            run_next()
+        end)
+    end
+    table.insert(steps, function()
+        inst:showArticleActions(config.news_dir .. "/src/big.epub", "Big")
+        for _, entry in ipairs(UIManager._window_stack or {}) do
+            local widget = entry.widget or entry
+            if widget and widget.layout ~= nil then
+                dialog = widget
+                break
+            end
+        end
+        table.insert(lines, "dialog_shown=" .. tostring(dialog ~= nil))
+        table.insert(lines, "has_layout=" .. tostring(dialog ~= nil and dialog.layout ~= nil))
+        table.insert(lines, "selected_y0=" .. tostring(dialog and dialog.selected and dialog.selected.y))
+    end)
+    table.insert(steps, function()
+        local Key = require("device/key")
+        UIManager:sendEvent(Event:new("KeyPress", Key:new("Down", {})))
+        table.insert(lines, "selected_ya=" .. tostring(dialog and dialog.selected and dialog.selected.y))
+    end)
+    table.insert(steps, function()
+        local Key = require("device/key")
+        UIManager:sendEvent(Event:new("KeyPress", Key:new("Down", {})))
+        table.insert(lines, "selected_yb=" .. tostring(dialog and dialog.selected and dialog.selected.y))
+    end)
+    table.insert(steps, function()
+        local Key = require("device/key")
+        UIManager:sendEvent(Event:new("KeyPress", Key:new("Down", {})))
+        table.insert(lines, "selected_y=" .. tostring(dialog and dialog.selected and dialog.selected.y))
+    end)
+    table.insert(steps, function()
+        local Key = require("device/key")
+        UIManager:sendEvent(Event:new("KeyPress", Key:new("Press", {})))
+    end)
+    table.insert(steps, function()
+        local present = false
+        local backdrops = 0
         local base_present = false
         for _, entry in ipairs(UIManager._window_stack or {}) do
             local widget = entry.widget or entry
