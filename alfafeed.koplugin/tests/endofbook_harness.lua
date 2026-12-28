@@ -1918,6 +1918,87 @@ check("sync cancel during images leaves disk cache unchanged and records partial
     return true
 end)
 
+check("sync cancel Keep shows progress during kept rebuild", function()
+    UIManager:reset()
+    package.preload["ui/network/manager"] = function()
+        return {
+            runWhenOnline = function(_, cb) cb() end,
+        }
+    end
+    package.preload["ui/trapper"] = function()
+        return {
+            wrap = function(_, fn) fn() end,
+            confirm = function() return true end,
+        }
+    end
+    package.preload["ui/time"] = function()
+        return {
+            now = function() return os.time() end,
+            since = function() return 0 end,
+            to_ms = function(seconds) return seconds * 1000 end,
+            s = function(seconds) return seconds end,
+        }
+    end
+    local inst = new_instance(bfile)
+    inst.path = script_dir .. "/.."
+    inst.refresh = function() end
+    local phases = {}
+    local export_stack_size = 0
+    local export_dialog = nil
+    local export_cancel_present = false
+    local kept = {
+        { title = "Kept One", source = "src" },
+        { title = "Kept Two", source = "src" },
+    }
+    local fake = { _sync_partial = nil }
+    function fake:sync(_, progress)
+        self._sync_partial = { added = kept, built = {} }
+        progress("Fetching", "src", 1, 2, 0, 0, "src")
+        error("AlfaFeedSyncCancelled")
+    end
+    fake.fetch_kept_images = function(_, _, cb)
+        expect(cb ~= nil, "kept images phase has no progress callback")
+        cb("Images", "Kept One", 1, 1, 1, 0, "src")
+    end
+    fake.export_articles = function(_, _, _, cb)
+        expect(cb ~= nil, "build phase has no progress callback")
+        export_stack_size = #(UIManager._window_stack or {})
+        export_dialog = UIManager:getTopmostVisibleWidget()
+        local seen_nodes = {}
+        local function find_cancel(node)
+            if type(node) ~= "table" or seen_nodes[node] then return end
+            seen_nodes[node] = true
+            if node.text == "Cancel" then export_cancel_present = true end
+            for _, child in pairs(node) do
+                if type(child) == "table" then find_cancel(child) end
+            end
+        end
+        find_cancel(export_dialog)
+        for i, article in ipairs(kept) do
+            cb("Building", article.title, i, #kept, 0, 0, article.source)
+            table.insert(phases, article.title)
+        end
+        return #kept
+    end
+    fake.commit_evictions = function(_) end
+    fake.save_cache = function(_) end
+    fake._cleanup_pending_images = function(_) end
+    inst.loadSyncPlugin = function() return fake end
+    inst:syncNow()
+    expect(#phases == 2 and phases[1] == "Kept One" and phases[2] == "Kept Two",
+        "build progress not reported per article: " .. #phases)
+    expect(export_stack_size >= 1, "no dialog on stack during kept rebuild")
+    expect(not export_cancel_present, "Cancel button still shown during kept rebuild")
+    local dialog_gone = true
+    for _, entry in ipairs(UIManager._window_stack or {}) do
+        local widget = entry.widget or entry
+        if widget == export_dialog then dialog_gone = false end
+    end
+    expect(dialog_gone, "progress dialog remained after kept rebuild")
+    expect(fake._sync_partial == nil, "partial state not cleared after keep")
+    return true
+end)
+
 check("validate_source_edit accepts account urls and rejects malformed ones", function()
     UIManager:reset()
     write_test_opml()
