@@ -829,7 +829,7 @@ check("feed5 new source probes title into name and advanced toggles persist on s
     return true
 end)
 
-check("feed5 edit flow saves category into the category map", function()
+check("feed5 edit flow shows server category read-only and never writes it", function()
     UIManager:reset()
     write_test_opml()
     local inst = new_instance(bfile)
@@ -837,23 +837,129 @@ check("feed5 edit flow saves category into the category map", function()
     local sync = inst:loadSyncPlugin()
     local source = sync.sources[1]
     expect(source ~= nil and source.name == "HN", "HN source missing")
+    inst.category_map = { by_source = { HN = "Tech" }, categories = {} }
     inst:openSourceEditor(sync, source)
     local top = UIManager:getTopmostVisibleWidget()
     expect(top ~= nil and top.title == "Edit feed", "edit form not on top")
     local form = inst.screen_widget
-    form.on_edit_category()
+    expect(form.on_edit_category == nil, "category row must be read-only (callback present)")
+    expect(form.category_text == "Tech", "category display value not from map: " .. tostring(form.category_text))
+    form.on_toggle_enabled()
+    form.on_toggle_enabled()
     UIManager:flush()
-    local category_dialog = UIManager:getTopmostVisibleWidget()
-    expect(category_dialog ~= nil and category_dialog.title == "Category", "category edit dialog not shown")
-    category_dialog.input = "Tech"
-    find_button(category_dialog, "Save").callback()
+    expect(inst.category_map.by_source["HN"] == "Tech", "save changed manual category entry")
+    form.on_edit_name()
     UIManager:flush()
-    expect(form.category_text == "Tech", "category value not updated from dialog")
+    local name_dialog = UIManager:getTopmostVisibleWidget()
+    expect(name_dialog ~= nil and name_dialog.title == "Name", "name edit dialog not shown")
+    name_dialog.input = "HN2"
+    find_button(name_dialog, "Save").callback()
     UIManager:flush()
-    expect(inst.category_map.by_source["HN"] == "Tech", "category not saved into map, got " .. tostring(inst.category_map.by_source["HN"]))
-    local LuaSettings = require("luasettings")
-    local stored = LuaSettings._store[tmpbase .. "/settings/alfafeed_categories.lua"]
-    expect(stored ~= nil and stored.by_source ~= nil and stored.by_source["HN"] == "Tech", "category not persisted via LuaSettings")
+    expect(inst.category_map.by_source["HN2"] == "Tech",
+        "rename did not migrate category: " .. tostring(inst.category_map.by_source["HN2"]))
+    expect(inst.category_map.by_source["HN"] == nil, "old category key remained after rename")
+    form.on_edit_name()
+    UIManager:flush()
+    local rename_back = UIManager:getTopmostVisibleWidget()
+    rename_back.input = "HN"
+    find_button(rename_back, "Save").callback()
+    UIManager:flush()
+    expect(inst.category_map.by_source["HN"] == "Tech", "rename back did not migrate category")
+    inst.category_map.by_source["HN"] = nil
+    inst:openSourceEditor(sync, source)
+    form = inst.screen_widget
+    form.on_toggle_enabled()
+    form.on_toggle_enabled()
+    UIManager:flush()
+    expect(inst.category_map.by_source["HN"] == nil, "save created manual category entry")
+    return true
+end)
+
+check("article meta omits category segment when it equals the source name", function()
+    local inst = new_instance(bfile)
+    inst.category_map = { by_source = { src = "src", other = "Tech" }, categories = {} }
+    local items = inst:collectArticles(tmpbase .. "/src/", "src")
+    expect(#items == 3, "collect count " .. #items)
+    for _, it in ipairs(items) do
+        local _, occurrences = it.meta:gsub("src", "")
+        expect(occurrences == 1, "identity category duplicated in meta: " .. it.meta)
+    end
+    local items2 = inst:collectArticles(tmpbase .. "/src/", "other")
+    expect(#items2 == 3, "collect2 count " .. #items2)
+    for _, it in ipairs(items2) do
+        expect(it.meta:find("· Tech", 1, true) ~= nil, "different category missing in meta: " .. it.meta)
+    end
+    inst.category_map = { by_source = { ["Équipe"] = "équipe" }, categories = {} }
+    local items3 = inst:collectArticles(tmpbase .. "/src/", "Équipe")
+    for _, it in ipairs(items3) do
+        expect(it.meta:find("équipe", 1, true) == nil, "accented identity duplicated in meta: " .. it.meta)
+    end
+    return true
+end)
+
+check("server categories merge into map by id, title and url", function()
+    UIManager:reset()
+    local inst = new_instance(bfile)
+    inst.path = script_dir .. "/.."
+    inst.category_map = {
+        by_source = {
+            ["Google AI Blog"] = "Google AI Blog",
+            ["Keep Me"] = "LocalCat",
+            Gone = "OldCat",
+            News = "LocalNews",
+        },
+        categories = {},
+    }
+    local real_plugin = inst:loadSyncPlugin()
+    inst.loadSyncPlugin = function()
+        return {
+            sources = {
+                { name = "Google AI Blog", url = "https://blog.google/feed", server_id = "feed/109" },
+                { name = "Gone", url = "https://gone.example/feed", server_id = "feed/55" },
+                { name = "ByTitle", url = "https://bytitle.example/feed" },
+                { name = "ByUrl", url = "https://byurl.example/rss.xml" },
+                { name = "Keep Me", url = "https://keep.example/feed", server_id = "feed/999" },
+                { name = "News.com", url = "https://news.example/feed", server_id = "feed/201" },
+                { name = "News", url = "https://news.example/other" },
+                { name = "AI/ML", url = "https://aiml.example/feed", server_id = "feed/202" },
+            },
+        }
+    end
+    inst:mergeServerCategories({
+        { id = "feed/109", title = "Google AI Blog", categories = { "Machine Learning" } },
+        { id = "feed/55", title = "Gone", categories = {} },
+        { id = "feed/77", title = "ByTitle", categories = { "Science", "AI", "Tech", "News" } },
+        {
+            id = "feed/88", title = "Different Name",
+            html_url = "https://byurl.example/", url = "https://byurl.example/rss.xml",
+            categories = { "Tech" },
+        },
+        { id = "feed/201", title = "News.com", categories = { "World" } },
+        { id = "feed/202", title = "AI/ML", categories = { "Technology" } },
+    })
+    expect(inst.category_map.by_source["Google AI Blog"] == "Machine Learning",
+        "id match did not merge server category: " .. tostring(inst.category_map.by_source["Google AI Blog"]))
+    expect(inst.category_map.by_source["Gone"] == nil, "empty server categories did not clear entry")
+    expect(inst.category_map.by_source["ByTitle"] == "AI, News, Science, Tech",
+        "multi-category join mismatch: " .. tostring(inst.category_map.by_source["ByTitle"]))
+    expect(inst.category_map.by_source["ByUrl"] == "Tech",
+        "url match did not merge: " .. tostring(inst.category_map.by_source["ByUrl"]))
+    expect(inst.category_map.by_source["Keep Me"] == "LocalCat", "unmatched entry not preserved")
+    expect(inst.category_map.by_source["News"] == "LocalNews",
+        "alias clear deleted another source entry: " .. tostring(inst.category_map.by_source["News"]))
+    expect(inst:categoryForSource("AI-ML") == "Technology",
+        "folder-name lookup missed merged category: " .. tostring(inst:categoryForSource("AI-ML")))
+    expect(inst:categoryForSource("AI/ML") == "Technology",
+        "raw-name lookup missed merged category")
+    local parsed = real_plugin:_greader_parse_subscriptions({ subscriptions = {
+        {
+            id = "feed/300", title = "Parsed",
+            url = "https://parsed.example/feed.xml", htmlUrl = "https://parsed.example/",
+            categories = { { id = "cat/1", label = "Tech" } },
+        },
+    } })
+    expect(parsed[1] ~= nil and parsed[1].url == "https://parsed.example/feed.xml",
+        "parser dropped feed url: " .. tostring(parsed[1] and parsed[1].url))
     return true
 end)
 

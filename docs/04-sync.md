@@ -68,7 +68,14 @@ Notes:
   completed-sync EPUBs. The progress dialog stays up during this
   Keep rebuild (images and building phases with per-article
   progress, no Cancel button since the keep/rollback decision was
-  already made) so the screen never looks frozen (#114). EPUB body HTML is escaped for stray
+  already made) so the screen never looks frozen (#114). After a
+  successful sync with a server account configured, subscription
+  categories are merged into the local category map (matched by
+  server feed id, then title, then feed URL; server value wins,
+  an empty server category list clears the entry, unmatched local
+  entries are preserved) so article rows show the server category
+  and server-side renames/moves arrive on the next sync; a failed
+  or offline listing leaves the map untouched (#140). EPUB body HTML is escaped for stray
   ampersands and less-than signs that do not form entities or tags
   before export, so summary-derived text renders as text instead
   of invalid markup in both paths. Summaries that themselves

@@ -213,6 +213,7 @@ local function _greader_parse_subscriptions(self, decoded)
                 id = sub.id,
                 title = sub.title or sub.id,
                 html_url = sub.htmlUrl or "",
+                url = sub.url or "",
                 categories = categories,
             })
         end

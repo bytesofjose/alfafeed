@@ -23,6 +23,29 @@ local dates = dofile(plugin_dir .. "/../util/dates.lua")
 local parse_published_epoch = dates.parse_published_epoch
 local CATEGORIES_FILE_NAME = "alfafeed_categories.lua"
 
+local function foldCase(s)
+    local folded = lower(s)
+    local out = {}
+    local i = 1
+    while i <= #folded do
+        local byte = folded:byte(i)
+        local next_byte = folded:byte(i + 1)
+        if byte == 0xC3 and next_byte and next_byte >= 0x80 and next_byte <= 0x9E and next_byte ~= 0x97 then
+            table.insert(out, string.char(byte, next_byte + 0x20))
+            i = i + 2
+        else
+            table.insert(out, string.char(byte))
+            i = i + 1
+        end
+    end
+    return table.concat(out)
+end
+
+local function folderForm(name)
+    local folded = tostring(name or ""):gsub("[/\\]", "-"):match("^%s*(.-)%s*$") or ""
+    return folded
+end
+
 function AlfaFeed:loadCategoryMap()
     self.category_map = { by_source = {}, categories = {} }
     local candidates = {
@@ -108,6 +131,99 @@ function AlfaFeed:categoryForSource(source_name)
     local m = self.category_map and self.category_map.by_source or {}
     local n = tostring(source_name or "")
     return m[n] or m[lower(n)] or m[stripExt(n)]
+end
+
+function AlfaFeed:mergeServerCategories(subscriptions)
+    if type(subscriptions) ~= "table" then
+        return false
+    end
+    if not self.category_map then
+        self:loadCategoryMap()
+    end
+    local plugin = self:loadSyncPlugin()
+    if not plugin or type(plugin.sources) ~= "table" then
+        return false
+    end
+    local m = self.category_map.by_source
+    local function clear_for(source, name)
+        if not name then
+            return
+        end
+        local aliases = { name, lower(name), stripExt(name), folderForm(name) }
+        m[name] = nil
+        for _, key in ipairs(aliases) do
+            local protected = false
+            for _, other in ipairs(plugin.sources) do
+                if other ~= source and other.name then
+                    if key == other.name or key == lower(other.name)
+                        or key == stripExt(other.name) or key == folderForm(other.name) then
+                        protected = true
+                        break
+                    end
+                end
+            end
+            if not protected then
+                m[key] = nil
+            end
+        end
+    end
+    for _, source in ipairs(plugin.sources) do
+        local matched = nil
+        if source.server_id and source.server_id ~= "" then
+            for _, sub in ipairs(subscriptions) do
+                if sub.id == source.server_id then
+                    matched = sub
+                    break
+                end
+            end
+        end
+        if not matched then
+            for _, sub in ipairs(subscriptions) do
+                if source.name and sub.title and foldCase(source.name) == foldCase(sub.title) then
+                    matched = sub
+                    break
+                end
+            end
+        end
+        if not matched and source.url then
+            for _, sub in ipairs(subscriptions) do
+                if source.url == sub.url or (sub.html_url and source.url == sub.html_url) then
+                    matched = sub
+                    break
+                end
+            end
+        end
+        if matched then
+            local labels = {}
+            for _, label in ipairs(matched.categories or {}) do
+                if type(label) == "string" and label ~= "" then
+                    table.insert(labels, label)
+                end
+            end
+            table.sort(labels, function(a, b) return lower(a) < lower(b) end)
+            clear_for(source, source.name)
+            if #labels > 0 then
+                local joined = table.concat(labels, ", ")
+                m[source.name] = joined
+                local folder = folderForm(source.name)
+                if folder ~= "" and folder ~= source.name then
+                    local owned = false
+                    for _, other in ipairs(plugin.sources) do
+                        if other ~= source and other.name
+                            and (folder == other.name or folder == folderForm(other.name)) then
+                            owned = true
+                            break
+                        end
+                    end
+                    if not owned then
+                        m[folder] = joined
+                    end
+                end
+            end
+        end
+    end
+    self:saveCategoryMap()
+    return true
 end
 
 function AlfaFeed:sourceDisplayFlags(source_name)
@@ -216,7 +332,7 @@ function AlfaFeed:collectArticles(source_path, source_name)
                     local reading = self:_readingTimeLabel(source .. "/" .. entry)
                     if reading then meta = meta .. " · " .. reading end
                     meta = meta .. " · " .. ageText(mtime)
-                    if cat and cat ~= "" then meta = meta .. " · " .. cat end
+                    if cat and cat ~= "" and foldCase(cat) ~= foldCase(source) then meta = meta .. " · " .. cat end
                     table.insert(items, {
                         kind = "article",
                         title = title,
@@ -272,7 +388,7 @@ function AlfaFeed:collectAllArticles(apply_order)
                         local reading = self:_readingTimeLabel(source .. "/" .. entry)
                         if reading then meta = meta .. " · " .. reading end
                         meta = meta .. " · " .. ageText(mtime)
-                        if cat and cat ~= "" then meta = meta .. " · " .. cat end
+                        if cat and cat ~= "" and foldCase(cat) ~= foldCase(source) then meta = meta .. " · " .. cat end
                         table.insert(all, {
                             kind = "article",
                             title = title,

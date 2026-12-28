@@ -232,6 +232,15 @@ function AlfaFeed:syncNow()
                 return plugin:sync(self.news_dir, progress)
             end)
             if ok then
+                if plugin._greader_account and plugin:_greader_account() then
+                    local subs = plugin:_greader_subscriptions()
+                    if subs then
+                        local merge_ok, merge_err = pcall(function() self:mergeServerCategories(subs) end)
+                        if not merge_ok then
+                            logger.warn("category merge failed:", merge_err)
+                        end
+                    end
+                end
                 close_modal(centered)
                 self:refresh()
                 local sync_lines = {
