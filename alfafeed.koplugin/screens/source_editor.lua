@@ -25,6 +25,7 @@ function AlfaFeed:openSourceEditor(sync_plugin, source, preset)
     local edited_name = source and source.name or ""
     local edited_url = source and source.url or ""
     local name_baseline = edited_name
+    local persisted_name = edited_name
     local adv = sync_plugin:source_defaults()
     if source then
         for k in pairs(adv) do
@@ -318,6 +319,10 @@ function AlfaFeed:openSourceEditor(sync_plugin, source, preset)
             return false
         end
         persisted_url = final_url
+        if persisted_name ~= "" and persisted_name ~= edited_name then
+            self:saveCategoryForSource(persisted_name, edited_name, self:categoryForSource(persisted_name) or "")
+            persisted_name = edited_name
+        end
         self._display_sync_plugin = nil
         return true
     end
