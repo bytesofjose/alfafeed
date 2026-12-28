@@ -13,6 +13,7 @@ local InputContainer = require("ui/widget/container/inputcontainer")
 local LineWidget = require("ui/widget/linewidget")
 local Size = require("ui/size")
 local TextWidget = require("ui/widget/textwidget")
+local Event = require("ui/event")
 local UIManager = require("ui/uimanager")
 local VerticalGroup = require("ui/widget/verticalgroup")
 local _ = require("gettext")
@@ -233,6 +234,11 @@ function NewsScreen:onSwipe(_, ges)
     end
     if ges.direction == "east" or ges.direction == "northeast" then
         self:gotoPage((self.page or 1) - 1)
+        return true
+    end
+    if ges.direction == "south" and not ges._alfafeed_forwarded then
+        ges._alfafeed_forwarded = true
+        UIManager:broadcastEvent(Event:new("Gesture", ges))
         return true
     end
 end
