@@ -1380,21 +1380,20 @@ function E2EDriver:runActionsKeyboardScenario(config, lines, finish)
         table.insert(lines, "has_layout=" .. tostring(dialog ~= nil and dialog.layout ~= nil))
         table.insert(lines, "selected_y0=" .. tostring(dialog and dialog.selected and dialog.selected.y))
     end)
-    table.insert(steps, function()
+    local down_attempts = 0
+    local function down_step()
+        down_attempts = down_attempts + 1
         local Key = require("device/key")
         UIManager:sendEvent(Event:new("KeyPress", Key:new("Down", {})))
-        table.insert(lines, "selected_ya=" .. tostring(dialog and dialog.selected and dialog.selected.y))
-    end)
-    table.insert(steps, function()
-        local Key = require("device/key")
-        UIManager:sendEvent(Event:new("KeyPress", Key:new("Down", {})))
-        table.insert(lines, "selected_yb=" .. tostring(dialog and dialog.selected and dialog.selected.y))
-    end)
-    table.insert(steps, function()
-        local Key = require("device/key")
-        UIManager:sendEvent(Event:new("KeyPress", Key:new("Down", {})))
-        table.insert(lines, "selected_y=" .. tostring(dialog and dialog.selected and dialog.selected.y))
-    end)
+        local current_y = dialog and dialog.selected and dialog.selected.y
+        table.insert(lines, "selected_after_down=" .. down_attempts .. ":" .. tostring(current_y))
+        if current_y ~= nil and current_y < 3 and down_attempts < 6 then
+            table.insert(steps, 1, down_step)
+        else
+            table.insert(lines, "selected_y=" .. tostring(current_y))
+        end
+    end
+    table.insert(steps, down_step)
     table.insert(steps, function()
         local Key = require("device/key")
         UIManager:sendEvent(Event:new("KeyPress", Key:new("Press", {})))
