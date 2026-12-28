@@ -159,7 +159,7 @@ EOF
             return 1
         fi
     elif [ "$scenario" = "home_swipe_menu" ]; then
-        if ! grep -qx "driver_ok=true" "$home_dir/result.txt" || ! grep -qx "fm_present=true" "$home_dir/result.txt" || ! grep -qx "home_menu_opened=true" "$home_dir/result.txt" || ! grep -qx "reader_menu_opened=true" "$home_dir/result.txt"; then
+        if ! grep -qx "driver_ok=true" "$home_dir/result.txt" || ! grep -qx "fm_present=true" "$home_dir/result.txt" || ! grep -qx "mid_menu_closed=true" "$home_dir/result.txt" || ! grep -qx "home_menu_opened=true" "$home_dir/result.txt" || ! grep -qx "reader_menu_opened=true" "$home_dir/result.txt"; then
             echo "FAIL [home_swipe_menu] result assertions"
             return 1
         fi

@@ -1179,10 +1179,14 @@ function E2EDriver:runHomeSwipeMenuScenario(config, lines, finish)
         table.insert(lines, tag .. "_stack=" .. table.concat(parts, ","))
         table.insert(lines, tag .. "_size=" .. #(UIManager._window_stack or {}))
     end
-    local function stack_has_config()
+    local function menu_in_stack(owner)
+        local container = owner and owner.menu and owner.menu.menu_container
+        if not container then
+            return false
+        end
         for _, entry in ipairs(UIManager._window_stack or {}) do
             local widget = entry.widget or entry
-            if widget and widget.name == "ConfigDialog" then
+            if widget == container then
                 return true
             end
         end
@@ -1223,12 +1227,12 @@ function E2EDriver:runHomeSwipeMenuScenario(config, lines, finish)
         end
         return false
     end
-    local function swipe_top()
+    local function swipe_top(start_y)
         local Device = require("device")
         local gd = Device.input.gesture_detector
         local cx = math.floor(Screen:getWidth() / 2)
         local base = os.time()
-        local tev = { slot = 0, id = 7, x = cx, y = 4, timev = base }
+        local tev = { slot = 0, id = 7, x = cx, y = start_y or 4, timev = base }
         local function feed(id, x, y, sec)
             tev.id = id
             tev.x = x
@@ -1242,10 +1246,11 @@ function E2EDriver:runHomeSwipeMenuScenario(config, lines, finish)
             end
             return #gestures
         end
-        feed(7, cx, 4, 0)
-        feed(7, cx, 200, 0.05)
-        feed(7, cx, 400, 0.1)
-        feed(-1, cx, 400, 0.15)
+        local y0 = start_y or 4
+        feed(7, cx, y0, 0)
+        feed(7, cx, y0 + 196, 0.05)
+        feed(7, cx, y0 + 396, 0.1)
+        feed(-1, cx, y0 + 396, 0.15)
     end
     local steps = {}
     local function run_next()
@@ -1275,15 +1280,26 @@ function E2EDriver:runHomeSwipeMenuScenario(config, lines, finish)
         stack_names("before")
     end)
     table.insert(steps, function()
+        local FileManager = require("apps/filemanager/filemanager")
+        swipe_top(math.floor(Screen:getHeight() / 2))
+        table.insert(lines, "mid_menu_closed=" .. tostring(not menu_in_stack(FileManager.instance)))
+    end)
+    table.insert(steps, function()
         table.insert(lines, "shot_before=" .. tostring(shot("home-before.png")))
         swipe_top()
     end)
     table.insert(steps, function()
+        local FileManager = require("apps/filemanager/filemanager")
         table.insert(lines, "shot_after=" .. tostring(shot("home-after.png")))
         stack_names("after")
-        table.insert(lines, "home_menu_opened=" .. tostring(stack_has_config()))
+        table.insert(lines, "home_menu_opened=" .. tostring(menu_in_stack(FileManager.instance)))
     end)
     table.insert(steps, function()
+        local FileManager = require("apps/filemanager/filemanager")
+        local fm_menu = FileManager.instance and FileManager.instance.menu
+        if fm_menu and fm_menu.menu_container then
+            UIManager:close(fm_menu.menu_container)
+        end
         for _, entry in ipairs(UIManager._window_stack or {}) do
             local widget = entry.widget or entry
             if widget and widget.name == "ConfigDialog" then
@@ -1305,7 +1321,8 @@ function E2EDriver:runHomeSwipeMenuScenario(config, lines, finish)
     end)
     table.insert(steps, function()
         table.insert(lines, "reader_shot_after=" .. tostring(shot("reader-after.png")))
-        table.insert(lines, "reader_menu_opened=" .. tostring(stack_has_config()))
+        local ReaderUI = require("apps/reader/readerui")
+        table.insert(lines, "reader_menu_opened=" .. tostring(menu_in_stack(ReaderUI.instance)))
         stack_names("reader_after")
     end)
     run_next()
