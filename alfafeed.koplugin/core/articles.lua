@@ -110,6 +110,70 @@ function AlfaFeed:categoryForSource(source_name)
     return m[n] or m[lower(n)] or m[stripExt(n)]
 end
 
+function AlfaFeed:mergeServerCategories(subscriptions)
+    if type(subscriptions) ~= "table" then
+        return false
+    end
+    if not self.category_map then
+        self:loadCategoryMap()
+    end
+    local plugin = self:loadSyncPlugin()
+    if not plugin or type(plugin.sources) ~= "table" then
+        return false
+    end
+    local m = self.category_map.by_source
+    local function clear(name)
+        if not name then
+            return
+        end
+        m[name] = nil
+        m[lower(name)] = nil
+        m[stripExt(name)] = nil
+    end
+    for _, source in ipairs(plugin.sources) do
+        local matched = nil
+        if source.server_id and source.server_id ~= "" then
+            for _, sub in ipairs(subscriptions) do
+                if sub.id == source.server_id then
+                    matched = sub
+                    break
+                end
+            end
+        end
+        if not matched then
+            for _, sub in ipairs(subscriptions) do
+                if source.name and sub.title and lower(source.name) == lower(sub.title) then
+                    matched = sub
+                    break
+                end
+            end
+        end
+        if not matched and source.url then
+            for _, sub in ipairs(subscriptions) do
+                if sub.html_url and source.url == sub.html_url then
+                    matched = sub
+                    break
+                end
+            end
+        end
+        if matched then
+            local labels = {}
+            for _, label in ipairs(matched.categories or {}) do
+                if type(label) == "string" and label ~= "" then
+                    table.insert(labels, label)
+                end
+            end
+            table.sort(labels, lower)
+            clear(source.name)
+            if #labels > 0 then
+                m[source.name] = table.concat(labels, ", ")
+            end
+        end
+    end
+    self:saveCategoryMap()
+    return true
+end
+
 function AlfaFeed:sourceDisplayFlags(source_name)
     if not self._display_sync_plugin then
         local plugin = self:loadSyncPlugin()
@@ -216,7 +280,7 @@ function AlfaFeed:collectArticles(source_path, source_name)
                     local reading = self:_readingTimeLabel(source .. "/" .. entry)
                     if reading then meta = meta .. " · " .. reading end
                     meta = meta .. " · " .. ageText(mtime)
-                    if cat and cat ~= "" then meta = meta .. " · " .. cat end
+                    if cat and cat ~= "" and lower(cat) ~= lower(source) then meta = meta .. " · " .. cat end
                     table.insert(items, {
                         kind = "article",
                         title = title,
@@ -272,7 +336,7 @@ function AlfaFeed:collectAllArticles(apply_order)
                         local reading = self:_readingTimeLabel(source .. "/" .. entry)
                         if reading then meta = meta .. " · " .. reading end
                         meta = meta .. " · " .. ageText(mtime)
-                        if cat and cat ~= "" then meta = meta .. " · " .. cat end
+                        if cat and cat ~= "" and lower(cat) ~= lower(source) then meta = meta .. " · " .. cat end
                         table.insert(all, {
                             kind = "article",
                             title = title,

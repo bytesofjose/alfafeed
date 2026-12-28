@@ -77,7 +77,9 @@ enabled/disabled state and images on/off state. Its first item is
 the Add source action, which opens the same editor in create mode.
 Tapping a source row opens the edit modal (name, URL, Enabled and
 Fetch images toggles); Save persists the per-source overrides
-described in `docs/04-sync.md`.
+described in `docs/04-sync.md`. The Category row is display-only
+(current server-synced category, or `Uncategorized`): the category
+is owned by the server and is never edited or saved locally (#140).
 Closing the feeds list returns to settings. Health info and removing
 a feed remain pending under #29.
 

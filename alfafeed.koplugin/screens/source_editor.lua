@@ -69,7 +69,7 @@ function AlfaFeed:openSourceEditor(sync_plugin, source, preset)
         UIManager:nextTick(fn)
     end
     local function harvest()
-        category = category:match("^%s*(.-)%s*$") or ""
+        category = self:categoryForSource(edited_name) or ""
     end
     local function refreshForm()
         harvest()
@@ -318,7 +318,6 @@ function AlfaFeed:openSourceEditor(sync_plugin, source, preset)
             return false
         end
         persisted_url = final_url
-        self:saveCategoryForSource(source and source.name, edited_name, category)
         self._display_sync_plugin = nil
         return true
     end
@@ -327,10 +326,8 @@ function AlfaFeed:openSourceEditor(sync_plugin, source, preset)
         local value, title, hint
         if kind == "url" then
             value, title, hint = edited_url, _("Feed URL"), "https://"
-        elseif kind == "name" then
-            value, title, hint = edited_name, _("Name"), _("Auto from feed title")
         else
-            value, title, hint = category, _("Category"), _("Uncategorized")
+            value, title, hint = edited_name, _("Name"), _("Auto from feed title")
         end
         local dialog
         dialog = InputDialog:new{
@@ -353,10 +350,8 @@ function AlfaFeed:openSourceEditor(sync_plugin, source, preset)
                             local new_value = dialog:getInputText() or ""
                             if kind == "url" then
                                 edited_url = new_value
-                            elseif kind == "name" then
-                                edited_name = new_value
                             else
-                                category = new_value
+                                edited_name = new_value
                             end
                             close_modal(dialog)
                             persist()
@@ -415,7 +410,6 @@ function AlfaFeed:openSourceEditor(sync_plugin, source, preset)
         on_close = function() self:showAllArticles() end,
         on_edit_url = function() editField("url") end,
         on_edit_name = function() editField("name") end,
-        on_edit_category = function() editField("category") end,
         on_toggle_enabled = function()
             enabled = not enabled
             if form.enabled_switch then

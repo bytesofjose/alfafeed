@@ -159,7 +159,18 @@ function FeedFormScreen:build()
             self.on_edit_name()
         end
     end)
-    self.category_row = tapRow(rowContent(_("Category"), chevronRight(self.category_text)), function()
+    local category_value
+    if self.on_edit_category then
+        category_value = chevronRight(self.category_text)
+    else
+        category_value = TextWidget:new{
+            text = self.category_text ~= "" and self.category_text or _("Uncategorized"),
+            face = value_face,
+            fgcolor = Blitbuffer.COLOR_DARK_GRAY,
+            max_width = inner_w - label_w - Screen:scaleBySize(64),
+        }
+    end
+    self.category_row = tapRow(rowContent(_("Category"), category_value), function()
         if self.on_edit_category then
             self.on_edit_category()
         end

@@ -233,6 +233,12 @@ function AlfaFeed:syncNow()
             end)
             if ok then
                 close_modal(centered)
+                if plugin._greader_account and plugin:_greader_account() then
+                    local subs = plugin:_greader_subscriptions()
+                    if subs then
+                        self:mergeServerCategories(subs)
+                    end
+                end
                 self:refresh()
                 local sync_lines = {
                     { icon = "check", text = T(_("Fetched: %1, new: +%2, %3 total"),
