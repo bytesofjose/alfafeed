@@ -158,6 +158,11 @@ EOF
             echo "FAIL [storage_modal] framebuffer compare"
             return 1
         fi
+    elif [ "$scenario" = "home_swipe_menu" ]; then
+        if ! grep -qx "driver_ok=true" "$home_dir/result.txt" || ! grep -qx "fm_present=true" "$home_dir/result.txt" || ! grep -qx "home_menu_opened=true" "$home_dir/result.txt" || ! grep -qx "reader_menu_opened=true" "$home_dir/result.txt"; then
+            echo "FAIL [home_swipe_menu] result assertions"
+            return 1
+        fi
     elif [ "$scenario" = "actions_keyboard" ]; then
         if ! grep -qx "driver_ok=true" "$home_dir/result.txt" || ! grep -qx "dialog_shown=true" "$home_dir/result.txt" || ! grep -qx "has_layout=true" "$home_dir/result.txt" || ! grep -qx "selected_y=3" "$home_dir/result.txt" || ! grep -qx "dialog_closed=true" "$home_dir/result.txt" || ! grep -qx "backdrops_left=0" "$home_dir/result.txt" || ! grep -qx "base_present=true" "$home_dir/result.txt"; then
             echo "FAIL [actions_keyboard] result assertions"
@@ -174,7 +179,7 @@ EOF
 }
 
 OVERALL=0
-for scenario in ${ALFAFEED_E2E_SCENARIOS:-kept complete form_keyboard pagination_footer filter_pagination summary_ok account_sync opml_import chooser_server picker_add invalid_url picker_pages home_relocate1 order_by storage_modal actions_keyboard}; do
+for scenario in ${ALFAFEED_E2E_SCENARIOS:-kept complete form_keyboard pagination_footer filter_pagination summary_ok account_sync opml_import chooser_server picker_add invalid_url picker_pages home_relocate1 order_by storage_modal actions_keyboard home_swipe_menu}; do
     run_mode "$scenario" || OVERALL=1
 done
 exit $OVERALL

@@ -11,7 +11,9 @@ with the item count at the footer's left corner and the view-mode
 chevrons and page indicator centered between them (the chevrons and
 horizontal swipes wrap around: previous on the first page goes to the
 last, next on the last page goes to the first, and a single-page list
-does not change page);
+does not change page; a swipe down from the top edge is forwarded to
+the widgets below (file manager / Zen navbar zones) instead of being
+swallowed by the home screen (#196));
 settings: back, title (no count) and close; feeds list: back, title,
 Add source and close. Back returns to the parent screen (feeds list
 to settings, settings to the home list) without disturbing the

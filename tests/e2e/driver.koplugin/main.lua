@@ -61,7 +61,7 @@ function E2EDriver:runScenario()
     end
     local ok, err = pcall(function()
         local config = dofile(self.path .. "/e2e_config.lua")
-        if config.scenario == "picker_add" or config.scenario == "chooser_server" or config.scenario == "form_keyboard" or config.scenario == "pagination_footer" or config.scenario == "filter_pagination" or config.scenario == "picker_wait" or config.scenario == "summary_ok" or config.scenario == "account_sync" or config.scenario == "opml_import" or config.scenario == "invalid_url" or config.scenario == "password_dialog" or config.scenario == "server_reach" or config.scenario == "test_conn" or config.scenario == "auth_fallback" or config.scenario == "picker_pages" or config.scenario == "picker_multi" or config.scenario == "sync_failures" or config.scenario == "home_relocate1" or config.scenario == "order_by" or config.scenario == "diag_back" or config.scenario == "storage_modal" or config.scenario == "actions_keyboard" then
+        if config.scenario == "picker_add" or config.scenario == "chooser_server" or config.scenario == "form_keyboard" or config.scenario == "pagination_footer" or config.scenario == "filter_pagination" or config.scenario == "picker_wait" or config.scenario == "summary_ok" or config.scenario == "account_sync" or config.scenario == "opml_import" or config.scenario == "invalid_url" or config.scenario == "password_dialog" or config.scenario == "server_reach" or config.scenario == "test_conn" or config.scenario == "auth_fallback" or config.scenario == "picker_pages" or config.scenario == "picker_multi" or config.scenario == "sync_failures" or config.scenario == "home_relocate1" or config.scenario == "order_by" or config.scenario == "diag_back" or config.scenario == "storage_modal" or config.scenario == "actions_keyboard" or config.scenario == "home_swipe_menu" then
             local okf, errf = pcall(function()
                 if config.scenario == "picker_add" then
                     self:runPickerAddScenario(config, lines, finish)
@@ -81,6 +81,8 @@ function E2EDriver:runScenario()
                     self:runStorageModalScenario(config, lines, finish)
                 elseif config.scenario == "actions_keyboard" then
                     self:runActionsKeyboardScenario(config, lines, finish)
+                elseif config.scenario == "home_swipe_menu" then
+                    self:runHomeSwipeMenuScenario(config, lines, finish)
                 elseif config.scenario == "picker_wait" then
                     self:runPickerWaitScenario(config, lines)
                 elseif config.scenario == "summary_ok" then
@@ -1132,6 +1134,179 @@ function E2EDriver:runStorageModalScenario(config, lines, finish)
         table.insert(lines, "backdrops_left=" .. backdrops)
         table.insert(lines, "dialog_closed=" .. tostring(not present))
         table.insert(lines, "base_present=" .. tostring(base_present))
+    end)
+    run_next()
+end
+
+function E2EDriver:runHomeSwipeMenuScenario(config, lines, finish)
+    local UIManager = require("ui/uimanager")
+    local Event = require("ui/event")
+    local Screen = require("device").screen
+    local main_chunk = assert(loadfile(self.path .. "/../alfafeed.koplugin/main.lua"))
+    local AlfaFeed = main_chunk()
+    local inst = setmetatable({}, { __index = AlfaFeed })
+    inst.path = self.path .. "/../alfafeed.koplugin"
+    inst.ui = self.ui
+    inst.news_dir = config.news_dir
+    inst.view_mode = "list"
+    inst.active_filter = nil
+    inst.category_map = { by_source = {}, categories = {} }
+    inst.nav_stack = {}
+    inst.screen_widget = nil
+    inst.eoa_dialog = nil
+    inst.settings = {
+        data = {},
+        readSetting = function(settings, key) return settings.data[key] end,
+        saveSetting = function(settings, key, value) settings.data[key] = value end,
+        flush = function() end,
+    }
+    local function shot(name)
+        local dir = config.result_path:match("(.*/)")
+        Screen:shot(dir .. name)
+        local fh = io.open(dir .. name, "rb")
+        local exists = fh ~= nil
+        if fh then
+            fh:close()
+        end
+        return exists
+    end
+    local function stack_names(tag)
+        local parts = {}
+        for i, entry in ipairs(UIManager._window_stack or {}) do
+            local widget = entry.widget or entry
+            table.insert(parts, i .. ":" .. tostring(widget and widget.name or type(widget)))
+        end
+        table.insert(lines, tag .. "_stack=" .. table.concat(parts, ","))
+        table.insert(lines, tag .. "_size=" .. #(UIManager._window_stack or {}))
+    end
+    local function stack_has_config()
+        for _, entry in ipairs(UIManager._window_stack or {}) do
+            local widget = entry.widget or entry
+            if widget and widget.name == "ConfigDialog" then
+                return true
+            end
+        end
+        return false
+    end
+    local function dismiss_color_prompt()
+        local function find_node(root, pred)
+            local seen_nodes = {}
+            local function walk(node)
+                if type(node) ~= "table" or seen_nodes[node] then return nil end
+                seen_nodes[node] = true
+                if pred(node) then return node end
+                for _, child in pairs(node) do
+                    if type(child) == "table" then
+                        local found = walk(child)
+                        if found then return found end
+                    end
+                end
+                return nil
+            end
+            return walk(root)
+        end
+        for _, entry in ipairs(UIManager._window_stack or {}) do
+            local widget = entry.widget or entry
+            if widget and type(widget.text) == "string" and widget.text:find("Documents will be rendered", 1, true) then
+                local ok_button = find_node(widget, function(node)
+                    return type(node.callback) == "function" and find_node(node, function(child)
+                        return child.text == "OK"
+                    end) ~= nil
+                end)
+                if ok_button then
+                    ok_button.callback()
+                    return true
+                end
+                UIManager:close(widget)
+                return true
+            end
+        end
+        return false
+    end
+    local function swipe_top()
+        local Device = require("device")
+        local gd = Device.input.gesture_detector
+        local cx = math.floor(Screen:getWidth() / 2)
+        local base = os.time()
+        local tev = { slot = 0, id = 7, x = cx, y = 4, timev = base }
+        local function feed(id, x, y, sec)
+            tev.id = id
+            tev.x = x
+            tev.y = y
+            tev.timev = base + sec
+            local gestures = gd:feedEvent({ tev })
+            for _, ges in ipairs(gestures) do
+                local ges_label = tostring(ges.ges) .. "/" .. tostring(ges.direction)
+                table.insert(lines, "ges_emitted=" .. ges_label .. "@" .. tostring(ges.pos and ges.pos.y))
+                UIManager:sendEvent(Event:new("Gesture", gd:adjustGesCoordinate(ges)))
+            end
+            return #gestures
+        end
+        feed(7, cx, 4, 0)
+        feed(7, cx, 200, 0.05)
+        feed(7, cx, 400, 0.1)
+        feed(-1, cx, 400, 0.15)
+    end
+    local steps = {}
+    local function run_next()
+        local fn = table.remove(steps, 1)
+        if not fn then
+            finish(true)
+            return
+        end
+        UIManager:scheduleIn(1, function()
+            local ok, err = pcall(fn)
+            if not ok then
+                finish(false, err)
+                return
+            end
+            run_next()
+        end)
+    end
+    table.insert(steps, function()
+        table.insert(lines, "color_prompt=" .. tostring(dismiss_color_prompt()))
+    end)
+    table.insert(steps, function()
+        local FileManager = require("apps/filemanager/filemanager")
+        FileManager:showFiles(config.news_dir)
+        inst:showAllArticles()
+        local fm = FileManager.instance
+        table.insert(lines, "fm_present=" .. tostring(fm ~= nil))
+        stack_names("before")
+    end)
+    table.insert(steps, function()
+        table.insert(lines, "shot_before=" .. tostring(shot("home-before.png")))
+        swipe_top()
+    end)
+    table.insert(steps, function()
+        table.insert(lines, "shot_after=" .. tostring(shot("home-after.png")))
+        stack_names("after")
+        table.insert(lines, "home_menu_opened=" .. tostring(stack_has_config()))
+    end)
+    table.insert(steps, function()
+        for _, entry in ipairs(UIManager._window_stack or {}) do
+            local widget = entry.widget or entry
+            if widget and widget.name == "ConfigDialog" then
+                UIManager:close(widget)
+            end
+        end
+    end)
+    table.insert(steps, function()
+        os.execute("mkdir -p " .. config.news_dir .. "/src")
+        local epub = config.news_dir .. "/src/probe.epub"
+        os.execute("python3 " .. self.path .. "/probe_epub.py " .. epub)
+        inst:showAllArticles()
+        inst:openArticle(epub)
+    end)
+    table.insert(steps, function()
+        dismiss_color_prompt()
+        table.insert(lines, "reader_shot_before=" .. tostring(shot("reader-before.png")))
+        swipe_top()
+    end)
+    table.insert(steps, function()
+        table.insert(lines, "reader_shot_after=" .. tostring(shot("reader-after.png")))
+        table.insert(lines, "reader_menu_opened=" .. tostring(stack_has_config()))
+        stack_names("reader_after")
     end)
     run_next()
 end

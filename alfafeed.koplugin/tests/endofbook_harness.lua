@@ -209,6 +209,14 @@ function ReaderUIStub:showReader(path)
     self.opened = path
 end
 
+package.preload["ui/event"] = function()
+    local EventStub = {}
+    function EventStub:new(name, ...)
+        return { name = name, args = { ... }, handler = self }
+    end
+    return EventStub
+end
+
 local generic_names = {
     "ui/widget/button",
     "ui/widget/container/centercontainer",
@@ -1766,6 +1774,33 @@ check("article pager wraps at both ends via chevrons and swipes", function()
     scr:onSwipe(nil, { direction = "west" })
     expect(scr.page == 1 and scr.pages == 1, "single page changed page")
     expect(scr[1] == built, "single page pager rebuilt the screen")
+    return true
+end)
+
+check("home south swipe forwards via broadcast once, east and west still page", function()
+    UIManager:reset()
+    local inst = new_instance(bfile)
+    inst.path = script_dir .. "/.."
+    local items = {}
+    for i = 1, 200 do items[i] = { title = "Item " .. i } end
+    inst:makeScreen("Home", items)
+    local scr = inst.screen_widget
+    expect(scr.pages > 1, "home fixture must span pages, pages=" .. tostring(scr.pages))
+    local broadcasts = 0
+    local original_broadcast = UIManager.broadcastEvent
+    UIManager.broadcastEvent = function() broadcasts = broadcasts + 1 end
+    local ges = { direction = "south" }
+    local south_result = scr:onSwipe(nil, ges)
+    expect(south_result == true and broadcasts == 1,
+        "south swipe broadcasts=" .. broadcasts .. " result=" .. tostring(south_result))
+    scr:onSwipe(nil, ges)
+    expect(broadcasts == 1, "south forward looped, broadcasts=" .. broadcasts)
+    UIManager.broadcastEvent = original_broadcast
+    local page_before = scr.page
+    expect(scr:onSwipe(nil, { direction = "west" }) == true and scr.page == page_before + 1,
+        "west swipe did not turn page forward")
+    expect(scr:onSwipe(nil, { direction = "east" }) == true and scr.page == page_before,
+        "east swipe did not turn page back")
     return true
 end)
 
