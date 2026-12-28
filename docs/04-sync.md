@@ -65,7 +65,10 @@ Notes:
   On Keep, missing article images are fetched first for the kept
   set (`fetch_kept_images` in `sync/images.lua`, sources with
   `fetch_images` on only), so kept EPUBs embed images exactly like
-  completed-sync EPUBs. EPUB body HTML is escaped for stray
+  completed-sync EPUBs. The progress dialog stays up during this
+  Keep rebuild (images and building phases with per-article
+  progress, no Cancel button since the keep/rollback decision was
+  already made) so the screen never looks frozen (#114). EPUB body HTML is escaped for stray
   ampersands and less-than signs that do not form entities or tags
   before export, so summary-derived text renders as text instead
   of invalid markup in both paths. Summaries that themselves

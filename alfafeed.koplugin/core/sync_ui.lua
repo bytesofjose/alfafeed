@@ -90,6 +90,7 @@ function AlfaFeed:syncNow()
         Trapper:wrap(function()
             local co = coroutine.running()
             local cancel_requested = false
+            local keep_mode = false
             local detail_face = Font:getFace("cfont", 20)
             local phase_face = Font:getFace("infofont")
             local box_width = math.floor(Screen:getWidth() * 0.8)
@@ -153,6 +154,13 @@ function AlfaFeed:syncNow()
                     row:resetLayout()
                 end
             end
+            local cancel_button = Button:new{
+                text = _("Cancel"),
+                radius = Size.radius.button,
+                padding_h = Size.padding.large,
+                padding_v = Size.padding.large,
+                callback = function() cancel_requested = true end,
+            }
             local modal_group = VerticalGroup:new{
                 align = "center",
                 phase_row,
@@ -161,13 +169,7 @@ function AlfaFeed:syncNow()
                 name_box,
                 counts_row,
                 VerticalSpan:new{ width = math.floor(detail_face.size * 1.3) },
-                Button:new{
-                    text = _("Cancel"),
-                    radius = Size.radius.button,
-                    padding_h = Size.padding.large,
-                    padding_v = Size.padding.large,
-                    callback = function() cancel_requested = true end,
-                },
+                cancel_button,
             }
             local dialog = FrameContainer:new{
                 padding = Size.padding.default,
@@ -187,7 +189,7 @@ function AlfaFeed:syncNow()
                 Building = { _("Building EPUBs"), 3 },
             }
             local function progress(phase, name, done, total, _fetched, _failed, source_name)
-                if cancel_requested then return false end
+                if cancel_requested and not keep_mode then return false end
                 local phase_label = phase_labels[phase]
                 if phase_label then
                     phase_box:setText(string.format("%s (%d/3)", phase_label[1], phase_label[2]))
@@ -229,8 +231,8 @@ function AlfaFeed:syncNow()
             local ok, result = pcall(function()
                 return plugin:sync(self.news_dir, progress)
             end)
-            close_modal(centered)
             if ok then
+                close_modal(centered)
                 self:refresh()
                 local sync_lines = {
                     { icon = "check", text = T(_("Fetched: %1, new: +%2, %3 total"),
@@ -252,6 +254,7 @@ function AlfaFeed:syncNow()
                 return
             end
             if not tostring(result):find("AlfaFeedSyncCancelled", 1, true) then
+                close_modal(centered)
                 logger.warn("AlfaFeed sync failed:", result)
                 show_summary({ { icon = "notice-warning", text = _("AlfaFeed sync failed.") } })
                 return
@@ -260,15 +263,29 @@ function AlfaFeed:syncNow()
             local keep = Trapper:confirm(_("Sync cancelled. Keep the articles downloaded so far?"),
                 _("Rollback"), _("Keep"))
             if keep and partial then
-                plugin:fetch_kept_images(partial.added)
-                plugin:export_articles(partial.added, self.news_dir)
+                keep_mode = true
+                cancel_requested = false
+                for i, child in ipairs(modal_group) do
+                    if child == cancel_button then
+                        modal_group[i] = VerticalSpan:new{ width = cancel_button:getSize().h }
+                        break
+                    end
+                end
+                modal_group:resetLayout()
+                UIManager:forceRePaint()
+                plugin:fetch_kept_images(partial.added, progress)
+                plugin:export_articles(partial.added, self.news_dir, progress)
                 plugin:commit_evictions()
                 plugin:save_cache()
+                close_modal(centered)
             elseif partial then
+                close_modal(centered)
                 for _, path in ipairs(partial.built) do
                     os.remove(path)
                 end
                 plugin:load_cache()
+            else
+                close_modal(centered)
             end
             plugin:_cleanup_pending_images()
             plugin._sync_partial = nil
